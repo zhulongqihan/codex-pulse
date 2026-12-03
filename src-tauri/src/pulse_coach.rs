@@ -601,6 +601,27 @@ fn clean_summary(text: &str) -> Option<String> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     (!text.is_empty()).then_some(text)
 }
+
+fn is_reset_before_deadline_day(
+    alert: &crate::types::CodexForecastAlert,
+    reset: i64,
+) -> Option<bool> {
+    let window = alert.window.as_ref()?;
+    if alert.score != Some(93) || window.target_kind.as_deref() != Some("deadline") {
+        return None;
+    }
+    let deadline = timestamp(window.target_at.as_deref()?)?;
+    if timestamp(window.end_at.as_deref()?)? != deadline {
+        return None;
+    }
+    let zone = window.time_zone.as_deref()?.parse::<chrono_tz::Tz>().ok()?;
+    let date =
+        |at| DateTime::<Utc>::from_timestamp(at, 0).map(|at| at.with_timezone(&zone).date_naive());
+    // The feed can use the post's publication as the window start. A known
+    // reset the preceding local day does not answer the next day's commitment.
+    Some(date(reset)? < date(deadline)?)
+}
+
 fn eligible_notice(data: &CodexQuotaForecastResponse, now: i64) -> Option<ResetNotice> {
     let updated = timestamp(&data.updated_at).filter(|at| fresh(*at, now, NOTICE_AGE))?;
     if data.evidence_stale
@@ -626,7 +647,9 @@ fn eligible_notice(data: &CodexQuotaForecastResponse, now: i64) -> Option<ResetN
         .last_reset_at
         .as_deref()
         .and_then(timestamp)
-        .is_some_and(|at| at >= published)
+        .is_some_and(|at| {
+            at >= published && !is_reset_before_deadline_day(alert, at).unwrap_or(false)
+        })
     {
         return None;
     }
@@ -1180,6 +1203,61 @@ mod tests {
         assert!(!text.contains("93%"));
         assert!(notice_current(&notice, t()));
         assert!(!notice_current(&notice, t() + NOTICE_AGE + 1));
+    }
+    #[test]
+    fn previous_day_reset_keeps_the_active_deadline_announced_in_the_same_post() {
+        let when = |value| timestamp(value).unwrap();
+        let now = when("2026-12-03T01:31:00Z");
+        let mut data = forecast(now);
+        let alert: CodexForecastAlert = serde_json::from_value(serde_json::json!({
+            "id":"post-1", "kind":"watch", "state":"active", "score":93,
+            "source_at":"2026-12-02T04:44:12Z", "url":"https://x.com/thsottiaux/status/1",
+            "summary":"The last reset has finished. Another is planned by the end of tomorrow.",
+            "window":{"start_at":"2026-12-02T04:44:12Z", "end_at":"2026-12-03T07:59:59.999Z",
+                "time_zone":"America/Los_Angeles", "target_kind":"deadline", "target_at":"2026-12-03T07:59:59.999Z"}
+        })).unwrap();
+        data.evidence_posts.as_mut().unwrap()[0].at = alert.source_at.clone().unwrap();
+        data.latest_alert = Some(alert);
+        data.last_reset_at = Some("2026-12-02T04:46:02Z".into());
+
+        let notice =
+            eligible_notice(&data, now).expect("the next local day still has an active deadline");
+        assert_eq!(
+            notice.end_at.as_deref(),
+            Some(iso(when("2026-12-03T07:59:59Z")).as_str())
+        );
+        assert_eq!(
+            (notice.scope.as_str(), notice.verification.as_str()),
+            ("global", "third_party")
+        );
+
+        let mut invalid = data.clone();
+        invalid
+            .latest_alert
+            .as_mut()
+            .unwrap()
+            .window
+            .as_mut()
+            .unwrap()
+            .time_zone = Some("Unknown/Zone".into());
+        assert!(eligible_notice(&invalid, now).is_none());
+        let mut completed = data.clone();
+        completed.latest_alert.as_mut().unwrap().confirmed_at = Some(iso(now));
+        assert!(eligible_notice(&completed, now).is_none());
+        let mut withdrawn = data.clone();
+        withdrawn.latest_alert.as_mut().unwrap().state = Some("withdrawn".into());
+        assert!(eligible_notice(&withdrawn, now).is_none());
+        let expired = when("2026-12-03T08:00:00Z");
+        let mut late = data.clone();
+        late.updated_at = iso(expired);
+        late.evidence_updated_at = Some(iso(expired));
+        assert!(eligible_notice(&late, expired).is_none());
+
+        data.last_reset_at = Some("2026-12-02T08:00:00Z".into());
+        assert!(
+            eligible_notice(&data, now).is_none(),
+            "a reset on the target day retains the conservative filter"
+        );
     }
     #[test]
     fn stale_completed_withdrawn_answered_and_unsupported_signals_are_not_notices() {

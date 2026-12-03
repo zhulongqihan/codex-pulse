@@ -411,6 +411,10 @@ pub struct CodexForecastWindow {
     pub start_at: Option<String>,
     pub end_at: Option<String>,
     pub time_zone: Option<String>,
+    #[serde(skip_serializing)]
+    pub target_kind: Option<String>,
+    #[serde(skip_serializing)]
+    pub target_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

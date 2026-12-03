@@ -4,6 +4,15 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.14.14] - 2026-12-03
+
+### Fixed / 修复
+
+- Keep a public reset notice for a later deadline when the same post also confirms the previous reset.
+- 修复同一条公告确认上一轮重置并预告下一轮时，仍有效的重置预告被误隐藏的问题。
+
+[完整中英说明 / Full release notes](docs/releases/v0.14.14.md)
+
 ## [0.14.13] - 2026-11-28
 
 ### Fixed / 修复
@@ -488,7 +497,10 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 Earlier releases remain available in [GitHub Releases](https://github.com/zhulongqihan/codex-pulse/releases). / 更早版本保留在 GitHub Releases。
 
-[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.11...HEAD
+[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.14...HEAD
+[0.14.14]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.13...v0.14.14
+[0.14.13]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.12...v0.14.13
+[0.14.12]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.11...v0.14.12
 [0.14.11]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.10...v0.14.11
 [0.14.10]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.9...v0.14.10
 [0.14.9]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.8...v0.14.9
