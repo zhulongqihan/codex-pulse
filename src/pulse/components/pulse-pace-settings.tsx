@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
+import { useTitlebarStatus } from "@/hooks/use-titlebar-status";
 import { useTranslation } from "react-i18next";
-import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { usePulsePreferences, updatePulsePreferences, usePulsePreferencesError } from "@/lib/pulse-appearance";
 import { paceCopy } from "@/lib/pulse-pace-copy";
 import { getLanguage, type Language } from "@/lib/languages";
@@ -9,7 +7,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/
 import { PulseBrandMark } from "./pulse-brand-mark";
 
 type DisplayReason = "loading" | "browser" | "unavailable" | "unsupported" | "disabled" | "no_codex_window" | "host_inactive" | "window_too_small" | "window_unavailable" | "ready";
-type TitlebarStatus = { enabled: boolean; supported: boolean; hostFound: boolean; badgeVisible: boolean; reason: string };
 const statusMessages: Record<Language, Record<DisplayReason, string>> = {
   zh: { loading: "正在检查显示状态…", browser: "合成演示不会连接本机 Codex 客户端。", unavailable: "暂时无法读取显示状态，请重新打开设置。", unsupported: "当前系统暂不支持标题栏提示。", disabled: "右上角提示已关闭。", no_codex_window: "请打开 Windows 商店版 Codex 客户端。", host_inactive: "切换到 Codex 窗口后显示。", window_too_small: "请扩大 Codex 窗口，为提示留出空间。", window_unavailable: "提示窗口暂不可用，请重启 Pulse。", ready: "提示已显示在 Codex 右上角。" },
   "zh-Hant": { loading: "正在檢查顯示狀態…", browser: "合成示範不會連接本機 Codex 用戶端。", unavailable: "暫時無法讀取顯示狀態，請重新開啟設定。", unsupported: "目前系統暫不支援標題列提示。", disabled: "右上角提示已關閉。", no_codex_window: "請開啟 Windows 商店版 Codex 用戶端。", host_inactive: "切換至 Codex 視窗後顯示。", window_too_small: "請放大 Codex 視窗，為提示保留空間。", window_unavailable: "提示視窗暫不可用，請重新啟動 Pulse。", ready: "提示已顯示於 Codex 右上角。" },
@@ -25,29 +22,10 @@ export function PulsePaceSettings({ onManageStartup, manageStartupDisabled = fal
   const copy = (key: Parameters<typeof paceCopy>[1]) => paceCopy(language, key);
   const preferences = usePulsePreferences();
   const error = usePulsePreferencesError();
-  const [displayReason, setDisplayReason] = useState<DisplayReason>("loading");
-  useEffect(() => {
-    if (!isTauri() || new URLSearchParams(location.search).get("demo") === "1") { setDisplayReason("browser"); return; }
-    let active = true;
-    let eventRevision = 0;
-    let unlisten: (() => void) | undefined;
-    const accept = (status: TitlebarStatus) => {
-      if (!active) return;
-      const reason = !status.supported ? "unsupported" : !status.enabled ? "disabled" : status.reason;
-      setDisplayReason(Object.hasOwn(statusMessages.en, reason) ? reason as DisplayReason : "unavailable");
-    };
-    void (async () => {
-      try {
-        const cleanup = await listen<TitlebarStatus>("titlebar-status", ({ payload }) => { eventRevision += 1; accept(payload); });
-        if (!active) { cleanup(); return; }
-        unlisten = cleanup;
-      } catch { /* A one-time status read still works if the event channel is unavailable. */ }
-      const revision = eventRevision;
-      try { const status = await invoke<TitlebarStatus>("get_titlebar_status"); if (revision === eventRevision) accept(status); }
-      catch { if (active && revision === eventRevision) setDisplayReason("unavailable"); }
-    })();
-    return () => { active = false; unlisten?.(); };
-  }, []);
+  const status = useTitlebarStatus();
+  const reason = typeof status === "string" ? status
+    : !status.supported ? "unsupported" : !status.enabled ? "disabled" : status.reason;
+  const displayReason = Object.hasOwn(statusMessages.en, reason) ? reason as DisplayReason : "unavailable";
   const statusReason = preferences.titlebarEnabled ? displayReason : "disabled";
   return <Card><CardHeader><CardTitle className="flex items-center gap-2"><PulseBrandMark size={22}/>{copy("settingTitle")}</CardTitle><CardDescription>{copy("settingDescription")}</CardDescription></CardHeader><CardContent>
     <div className="flex items-center justify-between gap-5 border-t border-border pt-5"><div className="space-y-1"><p className="text-sm font-medium" id="pace-setting-label">{copy("settingLabel")}</p><p className="text-xs leading-relaxed text-muted-foreground" id="pace-setting-note">{copy("settingNote")}</p></div><button type="button" role="switch" aria-checked={preferences.titlebarEnabled} aria-labelledby="pace-setting-label" aria-describedby="pace-setting-note" onClick={() => void updatePulsePreferences({ titlebarEnabled: !preferences.titlebarEnabled })} className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors focus-visible:ring-2 focus-visible:ring-ring ${preferences.titlebarEnabled ? "border-primary bg-primary" : "border-border bg-muted"}`} data-testid="titlebar-enabled"><span className={`absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform ${preferences.titlebarEnabled ? "translate-x-5" : "translate-x-0"}`} aria-hidden="true"/></button></div>

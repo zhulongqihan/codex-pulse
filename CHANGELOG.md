@@ -4,6 +4,15 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-23
+
+### Fixed / 修复
+
+- 修复 Codex 标题栏“本轮配速”弹窗漏显本机型号和推理强度的问题。点击读数可跟踪对应会话。
+- The Codex title-bar pace popup now shows the same model and reasoning effort as the desktop widget. Select the reading to track that thread.
+
+[完整中英说明 / Full release notes](docs/releases/v0.15.1.md)
+
 ## [0.15.0] - 2026-12-23
 
 ### Added / 新增
@@ -508,7 +517,8 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 Earlier releases remain available in [GitHub Releases](https://github.com/zhulongqihan/codex-pulse/releases). / 更早版本保留在 GitHub Releases。
 
-[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.14...v0.15.0
 [0.14.14]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.13...v0.14.14
 [0.14.13]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.12...v0.14.13

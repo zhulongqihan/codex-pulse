@@ -12,6 +12,8 @@ import { localTimeZone, timeZoneLabel } from "@/lib/time-context";
 import { readingGuidanceCopy } from "@/lib/reading-guidance-copy";
 import { NoticeStatusDetails, NoticeStatusText } from "./notice-status-details";
 import { ReadingInfo } from "./reading-info";
+import { useTitlebarStatus } from "@/hooks/use-titlebar-status";
+import { useWidgetModel } from "./widget-model";
 import "./pulse-pace.css";
 
 type Copy = (key: QuotaCoachCopyKey, values?: Record<string, string | number>) => string;
@@ -125,10 +127,10 @@ function CoachWindowDetails({ coach, data, language, now, failed }: { coach: Quo
 }
 
 export type PulsePaceVariant = "popover" | "workspace" | "widget" | "compact";
-export function PulsePaceCard({ data, failed = false, onRefresh, onClose, onDetails, onRecover, showCompactNotice = true, variant = "popover", onMarkNoticeRead, noticePending = false, noticeFailed = false }: {
+export function PulsePaceCard({ data, failed = false, onRefresh, onClose, onDetails, onRecover, modelReading, showCompactNotice = true, variant = "popover", onMarkNoticeRead, noticePending = false, noticeFailed = false }: {
   data: PaceSnapshot | null; failed?: boolean; onRefresh: () => void; onClose?: () => void; onDetails: () => void;
   variant?: PulsePaceVariant; onMarkNoticeRead?: (id: string) => void | Promise<void>; noticePending?: boolean; noticeFailed?: boolean;
-  onRecover?: () => void; showCompactNotice?: boolean;
+  onRecover?: () => void; showCompactNotice?: boolean; modelReading?: ReactNode;
 }) {
   const { i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
@@ -197,6 +199,7 @@ export function PulsePaceCard({ data, failed = false, onRefresh, onClose, onDeta
     ? <NoticeStatusDetails state={coach.noticeState} language={language}/> : null;
   return <section className={`pulse-pace-card quota-coach-card variant-${variant} coach-${status} tone-${tone ?? "neutral"}${coach.remainingPercent == null ? " without-reading" : ""}${recentRisk ? " has-recent-depletion" : ""}`} aria-label={copy("title")} data-testid="pace-popover">
     {variant === "popover" || variant === "workspace" ? <header className="pulse-pace-header"><div><PulseBrandMark size={25}/><h2>{copy("title")}</h2><span className="coach-window-tag">{formatCoachWindow(coach.window, language)}</span>{information}{synthetic ? <span className="pulse-pace-demo-label">{paceCopy(language, "demo")}</span> : null}</div>{popover && onClose ? <button ref={closeButton} type="button" onClick={onClose} aria-label={paceCopy(language, "close")} title={paceCopy(language, "close")}><X size={17}/></button> : null}</header> : null}
+    {popover && modelReading}
     <div className="pulse-pace-scroll coach-body">
       <div className="coach-core">
         {(!compact && !emptyWidget) || coach.remainingPercent != null ? <CoachReadings coach={coach} language={language} copy={copy} information={variant === "widget" || compact ? information : undefined}/> : null}
@@ -237,6 +240,12 @@ export function PulsePacePanel() {
   const { data, error, refresh, markNoticeRead, noticePending, noticeError } = usePulsePace();
   const [actionFailed, setActionFailed] = useState(false);
   const { i18n } = useTranslation();
+  const status = useTitlebarStatus();
+  const model = useWidgetModel(typeof status === "object" && status.popupOpen, i18n.resolvedLanguage ?? i18n.language,
+    () => setActionFailed(true), () => {
+      setActionFailed(false);
+      return titlebarAction("showMain");
+    });
   const action = (value: "close" | "details" | "account") => { setActionFailed(false); void titlebarAction(value).catch(() => setActionFailed(true)); };
-  return <><PulsePaceCard data={data} failed={error} onRefresh={() => void refresh()} onClose={() => action("close")} onDetails={() => action("details")} onRecover={() => action("account")} onMarkNoticeRead={markNoticeRead} noticePending={noticePending} noticeFailed={noticeError}/>{actionFailed ? <p role="alert" className="pace-action-error">{paceCopy(i18n.resolvedLanguage ?? i18n.language, "actionFailed")}</p> : null}</>;
+  return <><PulsePaceCard data={data} failed={error} modelReading={model} onRefresh={() => void refresh()} onClose={() => action("close")} onDetails={() => action("details")} onRecover={() => action("account")} onMarkNoticeRead={markNoticeRead} noticePending={noticePending} noticeFailed={noticeError}/>{actionFailed ? <p role="alert" className="pace-action-error">{paceCopy(i18n.resolvedLanguage ?? i18n.language, "actionFailed")}</p> : null}</>;
 }

@@ -145,7 +145,7 @@ export function ModelMonitor({ control }: { control: MonitorControl }) {
     <section>
       <div className="monitor-tools">
         <label><input type="checkbox" checked={prefs.enabled} onChange={e => configure({ enabled: e.target.checked })}/>{t("本地监控", "Local monitor")}</label>
-        <label><input type="checkbox" data-testid="monitor-widget" checked={prefs.widget} disabled={!prefs.enabled} onChange={e => configure({ widget: e.target.checked })}/>{t("悬浮窗显示", "Show in widget")}</label>
+        <label><input type="checkbox" data-testid="monitor-widget" checked={prefs.widget} disabled={!prefs.enabled} onChange={e => configure({ widget: e.target.checked })}/>{t("悬浮窗和配速弹窗显示", "Show in widget and pace popup")}</label>
         <label><input type="checkbox" checked={prefs.alerts} disabled={!prefs.enabled} onChange={e => configure({ alerts: e.target.checked })}/>{t("应用内异常提醒", "In-app alerts")}</label>
         <Button data-testid="monitor-refresh" size="sm" variant="ghost" disabled={loading || !prefs.enabled} onClick={control.refresh}><RefreshCw size={14}/>{t("刷新", "Refresh")}</Button>
       </div>
@@ -174,7 +174,7 @@ export function ModelMonitor({ control }: { control: MonitorControl }) {
       </>}
       <details className="monitor-help"><summary>{t("监控范围与提醒规则", "Scope and alert rules")}</summary>
         <p>{t("按本机日志最近写入排序，不代表前台窗口。最多 12 个近期文件，每个从末尾 2 MiB 起读，保留最近 16 轮，长轮次可限量向前查找上下文。上下文窗 ID 不等于系统窗口。旧日志、压缩文件和完整采样请从会话回放查看。", "Last write does not identify the focused window. Up to 12 recent logs, starting from 2 MiB and keeping 16 turns each. Long turns allow a bounded context lookup. Context IDs are not OS windows. See replay for older or compressed logs.")}</p>
-        <p>{t("本页和可见的悬浮窗约每 10 秒读取变化。开启提醒后，其他页面约每 30 秒检查新增的请求与用量标识差异。首次读取、普通切换、明确路由及可识别的自动选择或版本别名不提醒。未识别的别名仍可能造成差异。", "This page and the visible widget read changes about every 10 s. Alerts check new request/usage differences every 30 s elsewhere. No initial alerts, ordinary switches, reroutes or recognized auto/version aliases. Unknown aliases can still differ.")}</p>
+        <p>{t("本页、可见的悬浮窗和配速弹窗约每 10 秒读取变化。开启提醒后，其他页面约每 30 秒检查新增的请求与用量标识差异。首次读取、普通切换、明确路由及可识别的自动选择或版本别名不提醒。未识别的别名仍可能造成差异。", "This page, the visible widget and the open pace popup read changes about every 10 s. Alerts check new request/usage differences every 30 s elsewhere. No initial alerts, ordinary switches, reroutes or recognized auto/version aliases. Unknown aliases can still differ.")}</p>
         <p>{t("ChatGPT 和 Skydive 暂无接入的逐轮本地回执。共享额度不代表使用相同型号。", "No passive ChatGPT or Skydive receipts. Shared limits cannot identify a model.")}</p>
       </details>
       <ReceiptCheck/>

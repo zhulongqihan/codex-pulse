@@ -86,6 +86,25 @@ html[data-pace-surface=panel] .pulse-pace-header > button {
   flex-shrink: 0;
 }
 
+html[data-pace-surface=panel] .widget-model {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-width: 0;
+  padding: 8px 16px;
+  color: var(--pace-ink);
+  background: color-mix(in srgb, var(--pace-accent) 6%, transparent);
+  border-bottom: 1px solid var(--pace-line);
+  cursor: pointer;
+}
+html[data-pace-surface=panel] .widget-model:hover { background: color-mix(in srgb, var(--pace-accent) 12%, transparent); }
+html[data-pace-surface=panel] .widget-model:focus-visible { outline: 2px solid var(--pace-accent); outline-offset: -2px; }
+html[data-pace-surface=panel] .widget-model span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
+html[data-pace-surface=panel] .widget-model b { font-size: 12px; color: var(--pace-accent); }
+html[data-pace-surface=panel] .widget-model small { margin-inline-start: auto; white-space: nowrap; color: var(--pace-muted); font-size: 11px; }
+html[data-pace-surface=panel] .widget-model::after { content: ""; width: 6px; height: 6px; flex: none; border: solid var(--pace-accent); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+
 :is(html[data-pace-surface=panel], .pulse-site-live-card) .pulse-pace-scroll {
   padding-block-end: 10px;
   scrollbar-color: color-mix(in srgb, var(--pace-muted) 82%, var(--pace-bg)) transparent;

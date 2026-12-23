@@ -5,7 +5,8 @@ import { monitorKey, preference } from "@/hooks/use-model-monitor";
 import { inspectTurn, type MonitorSnapshot } from "@/lib/model-monitor";
 import { pulseWidgetAction } from "@/lib/pulse-appearance";
 
-export function useWidgetModel(visible: boolean, language: string, onFailure: () => void) {
+export function useWidgetModel(visible: boolean, language: string, onFailure: () => void,
+  showMain: () => Promise<void> = () => pulseWidgetAction("showMain")) {
   const [prefs, setPrefs] = useState(preference);
   const [snapshot, setSnapshot] = useState<MonitorSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
@@ -17,7 +18,7 @@ export function useWidgetModel(visible: boolean, language: string, onFailure: ()
     return () => window.removeEventListener("storage", sync);
   }, []);
   useEffect(() => {
-    if (!active) { setSnapshot(null); return; }
+    if (!active) { setSnapshot(null); setFailed(false); return; }
     let stopped = false, timer = 0;
     const read = async () => {
       try {
@@ -55,7 +56,7 @@ export function useWidgetModel(visible: boolean, language: string, onFailure: ()
         sessionStorage.setItem("pulse-demo-companion-action", "model");
         location.hash = ""; location.reload(); return;
       }
-      await pulseWidgetAction("showMain");
+      await showMain();
       await emit("pulse-open-model", { thread: thread?.key ?? prefs.pinned, turn: turn?.key ?? "" });
     } catch { onFailure(); }
   }
