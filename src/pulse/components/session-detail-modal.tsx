@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 import { AlertTriangle, ArrowDownToLine, ArrowUpToLine, Bot, Check, ChevronDown, ChevronRight, Clipboard, Clock3, Coins, Database, FileDiff, FileJson, FolderOpen, GitBranch, Info, List, Loader2, RefreshCcw, MessageSquare, Search, Terminal, Wrench, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { ReplayModel } from "./model-monitor";
 import { fetchSessionDetail, rescanSession, revealInFileManager, type ScanResponse, type SessionDetailRow, type SessionReplayDetail } from "@/lib/api";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/formatters";
 import { projectLabel, sessionProjectReferences } from "@/lib/project-reference";
@@ -1738,6 +1739,7 @@ export function SessionDetailModal({ session, isActive = true, showSessionCredit
                   </button>
                   {isExpanded ? (
                   <div className="mt-4 space-y-3">
+                    <ReplayModel turn={turn.modelEvidence} previous={detail.turns[index - 1]?.modelEvidence}/>
                     {conversation[index].map((block, itemIndex) => (
                       <ConversationItem key={itemIndex} block={block} rawJsonlLines={rawJsonlLines} searchHits={searchMatches.get(index)?.get(itemIndex)} />
                     ))}

@@ -1,3 +1,4 @@
+import { useWidgetModel } from "./widget-model";
 import { useCallback, useId, useRef, useState } from "react";
 import { Bell, ChevronDown, ChevronUp, ExternalLink, GripHorizontal, Pin, PinOff, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -33,6 +34,8 @@ export function PulseWidget() {
   const empty = coach.remainingPercent == null;
   const effectiveSkin = preferences.widgetSkin && preferences.widgetSkin !== 'follow' ? preferences.widgetSkin : preferences.skinId;
   const paper = effectiveSkin === 'paper';
+  const model = useWidgetModel(preferences.widgetVisible, language, () => setActionFailed(true));
+  const inHeader = !!model && !preferences.widgetExpanded && !paper;
   const local = usePaperWidgetSnapshot(paper && preferences.widgetExpanded);
   const resizeFailure = useCallback(() => setActionFailed(true), []);
   useWidgetContentSize(panel, preferences.widgetExpanded, empty, `${language}:${preferences.skinId}:${preferences.widgetSkin}:${preferences.theme}:${preferences.widgetAlwaysOnTop}:${preferences.widgetVisible}`, resizeFailure, effectiveSkin);
@@ -52,7 +55,8 @@ export function PulseWidget() {
   const compactReading = coach.remainingPercent == null ? quotaCoachCopy(language, coach.status === 'ready' ? 'unavailable' : coach.status) : `${formatCoachWindow(coach.window,language)} ${coach.status==='ready'?'':`${quotaCoachFeedback(language,'last')} `}${formatCoachNumber(coach.remainingPercent,language,1)}% · ${coach.status==='ready'?formatCoachCountdown(coach.remainingMinutes,language):quotaCoachCopy(language,coach.status)}`;
   return <main ref={panel} data-widget-skin={effectiveSkin} className={`pulse-widget pulse-widget-coach ${paper ? 'paper-widget ' : ''}${preferences.widgetExpanded ? "is-expanded" : ""}${empty ? " is-empty" : ""}`}>
     <header className="pulse-widget-header" data-tauri-drag-region>
-      <PulseBrandMark size={20}/>{compactNotice ? <button type="button" className="pulse-widget-notice" onClick={() => action("expand")} title={quotaCoachFeedback(language, "noticeCompact")}><Bell size={13}/><span>{quotaCoachFeedback(language, "noticeCompact")}</span></button> : <strong data-tauri-drag-region title={paper && !preferences.widgetExpanded ? compactReading : undefined}>{paper ? preferences.widgetExpanded ? 'Codex Pulse' : compactReading : quotaCoachCopy(language, "title")}</strong>}
+      <PulseBrandMark size={20}/>{compactNotice ? <button type="button" className={inHeader ? "pulse-widget-notice icon-only" : "pulse-widget-notice"} aria-label={quotaCoachFeedback(language, "noticeCompact")} onClick={() => action("expand")} title={quotaCoachFeedback(language, "noticeCompact")}><Bell size={13}/><span>{quotaCoachFeedback(language, "noticeCompact")}</span></button> : inHeader ? null : <strong data-tauri-drag-region title={paper && !preferences.widgetExpanded ? compactReading : undefined}>{paper ? preferences.widgetExpanded ? 'Codex Pulse' : compactReading : quotaCoachCopy(language, "title")}</strong>}
+      {inHeader && <div className="widget-model-slot">{model}</div>}
       <GripHorizontal size={15} className="pulse-widget-grip" data-tauri-drag-region aria-hidden="true"/>
       <button type="button" onClick={() => action("showMain")} aria-label={copy("open")} title={copy("open")}><ExternalLink size={14}/></button>
       <button type="button" className="pulse-widget-pin" data-testid="widget-pin" onClick={() => void togglePin()} disabled={pinPending} aria-busy={pinPending} aria-pressed={preferences.widgetAlwaysOnTop} aria-label={pinLabel} title={pinLabel}>{preferences.widgetAlwaysOnTop ? <Pin size={14} aria-hidden="true"/> : <PinOff size={14} aria-hidden="true"/>}</button>
@@ -62,6 +66,7 @@ export function PulseWidget() {
       </ReadingInfo> : null}
       <button type="button" data-testid="widget-hide" onClick={() => action("hide")} aria-label={copy("hide")} aria-describedby={hideHintId} title={closeBehaviorCopy(language, "hideOnly")}><X size={14} aria-hidden="true"/></button>
     </header>
+    {!inHeader && model}
     <span id={hideHintId} className="sr-only">{closeBehaviorCopy(language, "hideOnly")}</span>
     {paper && !preferences.widgetExpanded ? <div className="paper-widget-compact"><div className={`paper-widget-track ${coach.status!=='ready'?'is-last':''}`} role="meter" aria-label={coach.status==='ready'?quotaCoachCopy(language,'remaining'):quotaCoachFeedback(language,'last')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={coach.remainingPercent??undefined} aria-valuetext={coach.remainingPercent==null?copy('unknown'):undefined}><i style={{width:`${coach.remainingPercent??0}%`}}/></div>{compactNotice?<small>{compactReading}</small>:null}{coach.status!=='ready'?<small>{coach.remainingPercent!=null?`${quotaCoachFeedback(language,'last')} · `:''}{quotaCoachCopy(language,coach.status)}</small>:null}</div> : <div className="pulse-widget-coach-content">
       {paper ? <div className="paper-widget-expanded-scroll"><PaperWidgetSummary data={pace.data} snapshot={local.snapshot} failed={pace.error} localFailed={local.failed} language={language} onDetails={details}/><details className="paper-widget-pace-details" open={coach.resetNotice?.isUnread}><summary>{quotaCoachCopy(language,'title')}{coach.resetNotice?.isUnread?` · ${quotaCoachFeedback(language,'noticeCompact')}`:''}</summary>

@@ -96,3 +96,21 @@ html[data-skin=paper]:has(.paper-widget),html[data-skin=paper]:has(.paper-widget
 :root[data-theme=dark] .paper-widget-judgment.is-fast,:root[data-theme=dark] .paper-widget-judgment.is-exhausted,:root[data-theme=dark] .paper-widget-judgment.is-failed{color:#e8b27b}
 :root[data-theme=dark] .paper-widget .paper-widget-style select{background:#404832}:root[data-theme=dark] .paper-widget .paper-widget-style>button{color:#24301b}
 @media(prefers-reduced-motion:reduce){.paper-widget *{animation:none!important;transition:none!important}}
+
+.pulse-widget .widget-model{display:flex;align-items:center;gap:6px;min-width:0;flex-shrink:0;padding:4px 3px;font-size:12px;line-height:1.4;text-align:left;font-variant-numeric:tabular-nums;color:rgb(var(--foreground));cursor:pointer}
+.pulse-widget .widget-model:hover{background:rgb(var(--primary)/.07)}
+.pulse-widget .widget-model:focus-visible{outline:2px solid rgb(var(--primary));outline-offset:-1px}
+.widget-model span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+.widget-model b{font-size:11px;color:rgb(var(--primary));font-weight:600}
+.widget-model small{margin-inline-start:auto;white-space:nowrap;font-size:11px;color:rgb(var(--muted-foreground))}
+.pulse-widget .widget-model-slot{flex:1;min-width:0}
+.widget-model-slot .widget-model{width:100%;height:32px;display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:start;gap:0 5px;line-height:1.3;padding:0}
+.widget-model-slot .widget-model span{grid-column:1/-1}
+.widget-model-slot .widget-model small{margin:0;overflow:hidden;text-overflow:ellipsis}
+.pulse-widget-coach:not(.is-expanded):not(.paper-widget) .pulse-widget-header{padding-bottom:3px;gap:4px}
+.pulse-widget .variant-compact .coach-key-readings .coach-reading-label{position:relative}
+.pulse-widget .variant-compact .coach-key-readings .coach-reading-label .pulse-reading-info{position:absolute;right:0;top:-4px}
+.pulse-widget-coach .pulse-widget-header>.pulse-widget-notice.icon-only{flex:0 0 20px;min-width:20px;padding:3px;justify-content:center}
+.pulse-widget-coach .pulse-widget-header>.pulse-widget-notice.icon-only span{display:none}
+.pulse-widget-header:has(.icon-only) .pulse-widget-grip{display:none}
+.paper-widget>.widget-model{padding-block:2px;color:var(--pw-ink)}

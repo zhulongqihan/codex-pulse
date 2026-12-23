@@ -162,6 +162,7 @@ fn parse_session_detail_with_agents(
         .to_string();
 
     let mut state = ReplayParseState::default();
+    let mut evidence = crate::model_monitor::Trace::default();
     for (line_index, line) in raw_jsonl.lines().enumerate() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -170,6 +171,7 @@ fn parse_session_detail_with_agents(
         let Ok(entry) = serde_json::from_str::<Value>(trimmed) else {
             continue;
         };
+        evidence.ingest(&entry);
         state.ingest(&entry, line_index + 1);
     }
     state.materialize_command_executions();
@@ -181,6 +183,7 @@ fn parse_session_detail_with_agents(
         .collect::<Vec<_>>();
 
     for turn in &mut turns {
+        turn.model_evidence = evidence.take(&turn.turn_id);
         turn.duration_ms =
             duration_between(turn.started_at.as_deref(), turn.completed_at.as_deref());
     }
@@ -1348,6 +1351,7 @@ impl ReplayParseState {
 fn empty_turn(turn_id: &str) -> SessionReplayTurn {
     SessionReplayTurn {
         turn_id: turn_id.to_string(),
+        model_evidence: None,
         started_at: None,
         completed_at: None,
         duration_ms: None,

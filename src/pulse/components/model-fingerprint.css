@@ -1,0 +1,101 @@
+.model-fingerprint,
+.model-fingerprint .fingerprint-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(23rem, 36%)), 1fr));
+  gap: 1.5rem var(--book-gutter, 2rem);
+  align-items: start;
+  color: rgb(var(--foreground));
+  font-size: .875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-fingerprint .fingerprint-distribution {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-block-start: 1px solid rgb(var(--border));
+  padding-block-start: .75rem;
+}
+.model-fingerprint .fingerprint-distribution > summary { color: rgb(var(--primary)); }
+.model-fingerprint .fingerprint-columns { margin-block-start: .75rem; }
+.model-fingerprint .fingerprint-distribution :is(th, td) { padding-block: .375rem; }
+@media (min-width: 1101px) and (min-height: 600px) {
+  :root[data-skin="paper"] .model-fingerprint .fingerprint-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.model-fingerprint section {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .625rem;
+}
+
+.model-fingerprint :is(h3, p) { margin: 0; }
+.model-fingerprint h3 { font-size: 1.125rem; font-weight: 600; }
+.model-fingerprint :is(label, summary, strong, th) { font-weight: 600; }
+.model-fingerprint :is(p, td span, th span) { color: rgb(var(--muted-foreground)); }
+.model-fingerprint :is(.fingerprint-reading, [role="alert"]) { color: rgb(var(--foreground)); font-weight: 600; }
+.model-fingerprint label { margin-block-start: .375rem; }
+
+.model-fingerprint :is(.fingerprint-picker, .fingerprint-actions, .fingerprint-copy) {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.model-fingerprint button {
+  min-height: 2.25rem;
+  max-width: 100%;
+  height: auto;
+  padding-block: .375rem;
+  white-space: normal;
+}
+.model-fingerprint .fingerprint-picker button {
+  padding-inline: .625rem;
+  color: rgb(var(--muted-foreground));
+  border-block-end: 2px solid transparent;
+}
+.model-fingerprint .fingerprint-picker button[aria-pressed="true"] {
+  color: rgb(var(--primary));
+  border-color: currentColor;
+  font-weight: 600;
+}
+.model-fingerprint .fingerprint-picker button:enabled:hover { background: rgb(var(--muted) / .7); }
+.model-fingerprint .fingerprint-picker button:disabled { opacity: .65; }
+.model-fingerprint :is(button, summary, textarea, input):focus-visible {
+  outline: 2px solid rgb(var(--primary));
+  outline-offset: 2px;
+}
+.model-fingerprint blockquote {
+  padding: .625rem .875rem;
+  border-inline-start: 3px solid rgb(var(--primary));
+  background: rgb(var(--primary) / .05);
+  user-select: text;
+}
+.model-fingerprint :is(textarea, input) {
+  min-width: 0;
+  width: 100%;
+  padding: .625rem .75rem;
+  border-radius: .25rem;
+  border: 1px solid rgb(var(--muted-foreground) / .5);
+  background: rgb(var(--surface));
+  color: inherit;
+  user-select: text;
+}
+.model-fingerprint textarea { resize: vertical; }
+.model-fingerprint table { width: 100%; table-layout: fixed; text-align: start; }
+.model-fingerprint :is(th, td) {
+  border-block-end: 1px solid rgb(var(--border));
+  padding: .625rem .375rem;
+  vertical-align: top;
+  text-align: start;
+}
+.model-fingerprint tr[aria-current] { background: rgb(var(--primary) / .05); }
+.model-fingerprint :is(th, td) span { display: block; font-weight: 400; }
+.model-fingerprint summary { cursor: pointer; width: fit-content; padding-block: .375rem; }
+.model-fingerprint ol { margin-bottom: .5rem; padding-inline-start: 1.5rem; list-style: decimal; }
+.model-fingerprint .fingerprint-actions { margin-block-start: .25rem; }
+.model-fingerprint .fingerprint-copy [role="status"] { color: rgb(var(--primary)); }
+.model-fingerprint .fingerprint-copy [role="alert"] { flex-basis: 100%; }

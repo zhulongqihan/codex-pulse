@@ -4,6 +4,17 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23
+
+### Added / 新增
+
+- 模型监控与逐轮回放依据，可按线程查看型号、推理强度、切换和路由。悬浮窗可快速查看，应用内差异提醒可选。
+- 支持脱敏回执核对、手动行为探题、重复采样对照和本地 JSON 摘要。日常监控不发模型请求。
+- Follow thread-level model IDs, reasoning effort, switches and routes in the monitor, widget and replay. Opt in to in-app mismatch alerts.
+- Compare redacted receipt metadata and manual behavior probes, including repeated choices and JSON summaries. Monitoring sends no model requests.
+
+[完整中英说明 / Full release notes](docs/releases/v0.15.0.md)
+
 ## [0.14.14] - 2026-12-03
 
 ### Fixed / 修复
@@ -497,7 +508,8 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 Earlier releases remain available in [GitHub Releases](https://github.com/zhulongqihan/codex-pulse/releases). / 更早版本保留在 GitHub Releases。
 
-[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.14...HEAD
+[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.14...v0.15.0
 [0.14.14]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.13...v0.14.14
 [0.14.13]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.12...v0.14.13
 [0.14.12]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.11...v0.14.12

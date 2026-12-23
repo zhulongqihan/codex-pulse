@@ -505,6 +505,7 @@ export type SessionReplayDetail = {
   };
   turns: Array<{
     turnId: string;
+    modelEvidence?: import("./model-monitor").ModelEvidence;
     startedAt: string | null;
     completedAt: string | null;
     durationMs: number | null;

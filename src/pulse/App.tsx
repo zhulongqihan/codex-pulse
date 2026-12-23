@@ -12,6 +12,7 @@ import { AppSidebar, clampSidebarWidth } from "@/components/app-sidebar";
 import { DashboardHeader, type DashboardView } from "@/components/dashboard-header";
 import { LoadingState } from "@/components/loading-state";
 import { LogPanel } from "@/components/log-panel";
+import { useModelMonitor } from "@/hooks/use-model-monitor";
 import { ModelsPage } from "@/components/models-page";
 import { MonthlyUsageTable } from "@/components/monthly-usage-table";
 import { ProjectUsageCard } from "@/components/project-usage-card";
@@ -204,6 +205,8 @@ export default function App() {
 
   useEffect(() => { try { localStorage.setItem(ACCOUNT_EXPANDED, String(accountExpanded)); } catch { /* The panel remains usable without storage. */ } }, [accountExpanded]);
 
+  const monitor = useModelMonitor(diagnostics?.codexHome, view === "models");
+  const zhMonitor = (i18n.resolvedLanguage ?? i18n.language ?? "en").startsWith("zh");
   const [paceDetailsRequested, setPaceDetailsRequested] = useState(false);
   const [paceDetailsExpanded, setPaceDetailsExpanded] = useState(false);
   useEffect(() => {
@@ -241,6 +244,7 @@ export default function App() {
       const action = sessionStorage.getItem("pulse-demo-companion-action");
       sessionStorage.removeItem("pulse-demo-companion-action");
       if (action === "details") paceDetails.current();
+      else if (action === "model") openModelRef.current({ thread: "", turn: "" });
       else if (action === "account") accountRecovery.current();
     } catch { /* Private browser settings may disable session storage. */ }
   }, []);
@@ -327,6 +331,22 @@ export default function App() {
     }
     void handleViewChange(nextView);
   };
+
+  const openModelRef = useRef<(target: {thread: string; turn: string}) => void>(() => {});
+  openModelRef.current = target => {
+    setAccountDrawerOpen(false);
+    savedScroll.current.models = 0;
+    monitor.openFromWidget(target);
+    navigate("models");
+  };
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void listen<{thread: string; turn: string}>("pulse-open-model", event => {
+      if (!disposed) openModelRef.current(event.payload);
+    }).then(cleanup => { if (disposed) cleanup(); else stop = cleanup; }).catch(() => {});
+    return () => { disposed = true; stop?.(); };
+  }, []);
 
   const openSettings = (section: SettingsSection = "appearance") => { setSettingsInitialSection(section); setSettingsEntry(value => value + 1); navigate("settings"); };
   const showAccount = () => {
@@ -520,6 +540,11 @@ export default function App() {
           <button type="button" className="pulse-icon-button" aria-label={copy("appearance")} title={t("common.settings")} onClick={() => openSettings()}><Settings2 size={18}/></button>
         </div>
       </header>
+      {monitor.alert && <div className="monitor-alert" role="alert">
+        <strong>{zhMonitor ? "新的请求与用量型号不一致" : "New request and usage IDs differ"}</strong>
+        <button type="button" onClick={() => { monitor.reveal(); navigate("models"); }}>{zhMonitor ? "查看依据" : "Inspect evidence"}</button>
+        <button type="button" onClick={monitor.dismiss}>{zhMonitor ? "忽略" : "Dismiss"}</button>
+      </div>}
       <UpdateRecoveryNotice result={updateRecoveryResult} error={updateRecoveryError} onDismiss={handleDismissUpdateRecovery} onOpenRecords={handleOpenUpdateRecords}/>
       {(!helpOpen || view !== "dashboard") && (desktopError || desktopNotice) ? <p className={`pulse-shell-notice ${desktopError ? "pulse-error" : ""}`} role={desktopError ? "alert" : "status"}>{desktopError ?? desktopNotice}</p> : null}
       <div className="pulse-workspace">
@@ -710,9 +735,9 @@ export default function App() {
             </Activity>
           ) : null}
 
-          {visitedViews.current.has("models") && overview ? (
+          {visitedViews.current.has("models") ? (
             <Activity mode={view === "models" ? "visible" : "hidden"}>
-            <ModelsPage models={overview.models} range={range} timezone={overview.timezone} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
+            <ModelsPage monitor={monitor} models={overview?.models ?? []} range={range} timezone={overview?.timezone} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
             </Activity>
           ) : null}
 

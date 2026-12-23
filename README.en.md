@@ -31,7 +31,16 @@ A quiet quota-pacing companion for Codex on Windows: view remaining quota and re
 - **Exports and updates:** XLSX/Markdown contain range summary, daily, model and project statistics. Pulse updates verify the release signature, product, platform and package digest, preserving data and restoring the previous executable if startup fails.
 - **Help and feedback:** find usage guidance, experience discussions and bug reporting in settings. Preview a minimal summary of visible environment and selected options before copying it; account data, logs and conversations are not uploaded automatically.
 
-Paper tabs follow the left and right pages and switch to one sheet in narrow or short windows. Version 0.14.14 restores active reset notices when one announcement both confirms the previous reset and gives a deadline for the next one. [Release notes](docs/releases/v0.14.14.md#english).
+Paper tabs follow the two pages and switch to one sheet in narrow or short windows. Version 0.15.0 adds model monitoring, widget readings and manual behavior probes. [Release notes](docs/releases/v0.15.0.md#english).
+
+### Check the most recent model
+
+Open **Models → Model monitor** to follow the last Codex log written or select a thread. The widget shows its latest model and available reasoning effort by default. Select the reading to open the monitor. You can hide this reading or turn off monitoring. Expand a turn to compare your selection, settings, context, routes and usage. Session replay covers older turns. Copying JSON includes recent model evidence for the chosen thread without paths or conversations.
+
+- This view and the visible widget check changes about every 10 seconds. In-app alerts are off by default. Enabling them adds a check about every 30 seconds elsewhere for new differences. Last write does not identify the foreground window. Context IDs come from the log and cannot identify an OS window.
+- The monitor selects the 12 most recently written uncompressed logs from recent index entries and active folders for today and yesterday. It starts with the last 2 MiB per file and retains up to 16 turns and 64 model samples per turn. Long turns use a bounded context lookup. Resumed older threads may need the regular scan. Missing context is marked.
+- Usage may reflect the same client choice as the request. Switches, automatic routes, dated snapshots, aliases and compaction can change IDs. Redacted ChatGPT or Responses metadata can be checked manually. Pulse cannot authenticate receipts or passively read individual ChatGPT or Skydive receipts. Different IDs alone cannot prove a downgrade.
+- In **Models → Fingerprint**, copy three prompts into separate fresh chats and paste each reply back for format, length and task checks. Optionally add a matching reference set or compare repeated choice distributions. A set requires 3 external requests, a reference set adds 3 and each extra sample adds 1. External quota use varies. Pulse sends no probes automatically and does not save reply text. No validated matched reference library is available for model identification.
 
 Paper companion views with synthetic data: [pacing details](docs/screenshots/paper-0.14.6-pace-panel.png) · [system tray](docs/screenshots/paper-0.13.2-tray.png) · [Codex panel styling](docs/screenshots/paper-0.14.3-mcp.png).
 

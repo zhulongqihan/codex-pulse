@@ -698,6 +698,8 @@ pub enum SessionReplayItem {
 #[serde(rename_all = "camelCase")]
 pub struct SessionReplayTurn {
     pub turn_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_evidence: Option<crate::model_monitor::ModelEvidence>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
     pub duration_ms: Option<i64>,

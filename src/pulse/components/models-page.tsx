@@ -1,4 +1,7 @@
-import { Activity, useMemo, useRef, useState } from "react";
+import { ModelMonitor } from "./model-monitor";
+import { ModelFingerprint } from "./model-fingerprint";
+import type { MonitorControl } from "@/hooks/use-model-monitor";
+import { Activity, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ModelUsageCard } from "@/components/model-usage-card";
@@ -12,7 +15,10 @@ import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
 
+type ModelView = "usage" | "catalog" | "monitor" | "fingerprint";
+
 type ModelsPageProps = {
+  monitor?: MonitorControl;
   models: OverviewResponse["models"];
   range: RangeKey;
   timezone?: string;
@@ -20,9 +26,11 @@ type ModelsPageProps = {
   onPricingRefreshed?: () => void | Promise<void>;
 };
 
-export function ModelsPage({ models, range, timezone, onRangeChange, onPricingRefreshed }: ModelsPageProps) {
-  const { t } = useTranslation();
-  const [view, setView] = useState<"usage" | "catalog">("usage");
+export function ModelsPage({ monitor, models, range, timezone, onRangeChange, onPricingRefreshed }: ModelsPageProps) {
+  const { t, i18n } = useTranslation();
+  const zh = (i18n?.resolvedLanguage ?? i18n?.language ?? "en").startsWith("zh");
+  const [view, setView] = useState<ModelView>("usage");
+  useEffect(() => { if (monitor?.jump) setView("monitor"); }, [monitor?.jump]);
   const [catalog, setCatalog] = useState<ModelPricingCatalogResponse | null>(null);
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
@@ -54,7 +62,7 @@ export function ModelsPage({ models, range, timezone, onRangeChange, onPricingRe
   const currentPage = Math.min(page, pageCount);
   const visibleModels = useMemo(() => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), [currentPage, filtered]);
 
-  const selectView = (nextView: "usage" | "catalog") => {
+  const selectView = (nextView: ModelView) => {
     setView(nextView);
     if (nextView === "catalog") loadCatalog();
   };
@@ -84,16 +92,18 @@ export function ModelsPage({ models, range, timezone, onRangeChange, onPricingRe
   return <div className="pulse-book-models space-y-4">
     <div className="pulse-book-heading flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-foreground">{t("models.title")}</h2>
-        <p className="text-sm text-muted-foreground">{view === "usage" ? t("models.subtitle") : t("models.catalog.subtitle")}</p>
+        <h2 className="text-xl font-bold tracking-tight text-foreground">{view === "monitor" ? (zh ? "模型监控" : "Model monitor") : view === "fingerprint" ? (zh ? "指纹检测" : "Fingerprint") : t("models.title")}</h2>
+        <p className="text-sm text-muted-foreground">{view === "monitor" ? (zh ? "仅从本机 Codex 日志读取，不消耗模型额度。" : "Local Codex records only. No model requests.") : view === "fingerprint" ? (zh ? "本地分析，离开此子页前请复制统计结果。" : "Analyzed locally. Copy your results before leaving this subpage.") : view === "usage" ? t("models.subtitle") : t("models.catalog.subtitle")}</p>
       </div>
-      {view === "usage" ? <RangeSwitcher value={range} onChange={onRangeChange} timezone={timezone} /> : catalog ? <Button data-testid="refresh-pricing" variant="secondary" disabled={isRefreshing} onClick={refreshCatalog}>{isRefreshing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}{t("models.catalog.refresh")}</Button> : null}
+      {view === "usage" ? <RangeSwitcher value={range} onChange={onRangeChange} timezone={timezone} /> : view === "catalog" && catalog ? <Button data-testid="refresh-pricing" variant="secondary" disabled={isRefreshing} onClick={refreshCatalog}>{isRefreshing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}{t("models.catalog.refresh")}</Button> : null}
     </div>
 
-    <div role="tablist" aria-label={t("models.views.label")} className="pulse-book-model-tabs inline-flex rounded-lg border border-border bg-muted/50 p-1">
-      {(["usage", "catalog"] as const).map((item) => <button key={item} id={`models-${item}-tab`} data-testid={`models-${item}-tab`} type="button" role="tab" aria-selected={view === item} aria-controls={`models-${item}-panel`} onClick={() => selectView(item)} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", view === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{t(`models.views.${item}`)}</button>)}
+    <div role="tablist" aria-label={t("models.views.label")} className="pulse-book-model-tabs inline-flex flex-wrap rounded-lg border border-border bg-muted/50 p-1">
+      {(["usage", "monitor", "fingerprint", "catalog"] as const).map((item) => <button key={item} id={`models-${item}-tab`} data-testid={`models-${item}-tab`} type="button" role="tab" aria-selected={view === item} aria-controls={`models-${item}-panel`} onClick={() => selectView(item)} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", view === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{item === "monitor" ? (zh ? "模型监控" : "Model monitor") : item === "fingerprint" ? (zh ? "指纹检测" : "Fingerprint") : t(`models.views.${item}`)}</button>)}
     </div>
 
+    {view === "monitor" && monitor && <div id="models-monitor-panel" role="tabpanel" aria-labelledby="models-monitor-tab" className="model-tools-panel"><ModelMonitor control={monitor}/></div>}
+    {view === "fingerprint" && <div id="models-fingerprint-panel" role="tabpanel" aria-labelledby="models-fingerprint-tab" className="model-tools-panel"><ModelFingerprint/></div>}
     <Activity mode={view === "usage" ? "visible" : "hidden"}><div id="models-usage-panel" role="tabpanel" aria-labelledby="models-usage-tab"><ModelUsageCard models={models} /></div></Activity>
     {view === "catalog" ? <div id="models-catalog-panel" role="tabpanel" aria-labelledby="models-catalog-tab" className="space-y-4" data-testid="pricing-catalog">
       {catalog ? <div className="pulse-catalog-source text-xs text-muted-foreground flex flex-wrap gap-x-5 gap-y-2" aria-live="polite">

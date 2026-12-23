@@ -8,6 +8,7 @@ mod codex_resets;
 mod date;
 mod db;
 mod exporter;
+mod model_monitor;
 mod overview;
 mod pricing;
 mod project_sessions;
@@ -59,6 +60,18 @@ struct AppState {
     pricing_cache_path: PathBuf,
     window_activation_marker_path: PathBuf,
     codex_home_path: PathBuf,
+}
+
+#[tauri::command]
+async fn read_model_monitor(
+    state: tauri::State<'_, AppState>,
+    refresh: bool,
+    enabled: bool,
+) -> Result<Option<model_monitor::Snapshot>, String> {
+    let db = state.database_path.clone();
+    tauri::async_runtime::spawn_blocking(move || model_monitor::read(&db, refresh, enabled))
+        .await
+        .map_err(|_| "worker".to_string())?
 }
 
 #[tauri::command]
@@ -1232,6 +1245,7 @@ pub fn run() {
             open_url,
             reveal_in_file_manager,
             fetch_session_details,
+            read_model_monitor,
             set_session_credits_scope,
             session_credits_identity,
             fetch_session_credits,

@@ -100,6 +100,23 @@ export function installDemoBridge() {
       case "fetch_overview": return overview(args.range);
       case "fetch_monthly_usage": return monthly();
       case "fetch_project_analytics": return projectAnalytics(args.project, args.range);
+      case "read_model_monitor": {
+        if (!args.enabled) return null;
+        const observation = (model: string, minutes: number) => ({ model, effort: "high", at: new Date(Date.now() - minutes * 60000).toISOString() });
+        const turn = (key: string, model: string, minutes: number, usage = model) => ({
+          key, at: observation(model, minutes).at, settings: observation(model, minutes), context: observation(model, minutes),
+          routes: [], previous: null, usage: [observation(usage, minutes - 1)], usageCount: 1, missingModels: 0, partial: false,
+        });
+        return { source: "synthetic", checkedAt: stamp(), unreadable: 0, threads: [
+          { key: "demo", role: "main", thread: "demo-001", window: "demo-A", partial: false, turns: [
+            { ...turn("c", "demo-pro", 2), previous: observation("demo-base", 15) },
+            turn("b", "demo-base", 15), turn("a", "demo-base", 30, "demo-lite"),
+          ] },
+          { key: "child", role: "child", parent: "demo-001", thread: "demo-002", window: "demo-B", partial: false, turns: [
+            { ...turn("d", "auto", 5, "demo-lite"), routes: [["auto", observation("demo-lite", 5)]] },
+          ] },
+        ] };
+      }
       case "fetch_session_details": return structuredClone(sessions);
       case "fetch_session_detail": return replay(args.path);
       case "rescan_session": return { scan: scan(), session: sessions.find(row => row.path === args.path), detail: replay(args.path) };
