@@ -41,14 +41,14 @@ export function useWidgetModel(visible: boolean, language: string, onFailure: ()
   const verdict = turn && inspectTurn(turn).verdict;
   const marker = verdict === "different" ? "△ " : verdict === "routed" ? "⇄ " : "";
   const effort = failed ? null : reading?.effort;
-  const at = turn?.usage.at(-1)?.at ?? reading?.at;
+  const at = reading?.at;
   const date = at ? new Date(at) : null;
   const stamp = date?.toLocaleString() ?? "";
   const when = date && (date.toDateString() === new Date().toDateString()
     ? date.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", hour12:false })
     : date.toLocaleDateString([], { month: "numeric", day: "numeric" }));
-  const description = [zh ? "查看最近模型记录" : "Inspect recent record", role, thread?.thread, label, effort, stamp,
-    turn?.context ? "turn_context" : "token_usage_record"].filter(Boolean).join(" · ");
+  const description = [zh ? "跟踪此会话并查看依据" : "Track this thread and inspect evidence", role, thread?.thread, label, effort, stamp,
+    reading && (turn?.context ? "turn_context" : "token_usage_record")].filter(Boolean).join(" · ");
   async function open() {
     try {
       if (demo) {
@@ -56,7 +56,7 @@ export function useWidgetModel(visible: boolean, language: string, onFailure: ()
         location.hash = ""; location.reload(); return;
       }
       await pulseWidgetAction("showMain");
-      await emit("pulse-open-model", { thread: prefs.pinned, turn: turn?.key ?? "" });
+      await emit("pulse-open-model", { thread: thread?.key ?? prefs.pinned, turn: turn?.key ?? "" });
     } catch { onFailure(); }
   }
   return <button type="button" className="widget-model" data-testid="widget-model" title={description} aria-label={description} onClick={() => void open()}>

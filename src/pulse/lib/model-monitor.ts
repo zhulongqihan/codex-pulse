@@ -113,13 +113,18 @@ export function parseReceipt(raw: string, selected: string, requested: string): 
 }
 
 export function freshAlerts(previous: MonitorSnapshot | null, next: MonitorSnapshot) {
-  if (!previous || previous.source !== next.source || next.unreadable) return [];
+  if (!previous || previous.source !== next.source) return [];
   return next.threads.flatMap(thread => thread.turns.flatMap(turn => {
     if (!inspectTurn(turn).alertable) return [];
     const old = previous.threads.find(t => t.key === thread.key)?.turns.find(t => t.key === turn.key);
     if (old && inspectTurn(old).alertable) return [];
     const time = turn.usage.find(s => compareModels(turn.context?.model, s.model) === "different")?.at;
-    if (!time || !(Date.parse(time) > Date.parse(previous.checkedAt)) || Date.parse(time) > Date.parse(next.checkedAt)) return [];
+    // An append can reach disk after its timestamp. Accept a new sample in
+    // an already observed turn, but don't alert on newly indexed old files.
+    const appended = old && turn.usageCount > old.usageCount;
+    if (next.unreadable && !appended) return [];
+    if (!time || !Number.isFinite(Date.parse(time)) || Date.parse(time) > Date.parse(next.checkedAt)) return [];
+    if (!appended && Date.parse(time) <= Date.parse(previous.checkedAt)) return [];
     return [{ thread: thread.key, turn: turn.key }];
   }));
 }

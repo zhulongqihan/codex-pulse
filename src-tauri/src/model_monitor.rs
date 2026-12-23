@@ -68,6 +68,12 @@ fn ident(p: &Value, key: &str) -> Option<String> {
     .then(|| s.to_string())
 }
 
+fn turn_id(entry: &Value) -> Option<String> {
+    [entry, &entry["payload"]]
+        .into_iter()
+        .find_map(|p| ident(p, "turn_id").or_else(|| ident(p, "turnId")))
+}
+
 fn observed(p: &Value, key: &str, at: &Option<String>) -> Option<Observation> {
     Some(Observation {
         model: ident(p, key)?,
@@ -156,7 +162,7 @@ impl Trace {
             .as_str()
             .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
             .map(|t| t.with_timezone(&Utc).to_rfc3339());
-        let id = ident(p, "turn_id");
+        let id = turn_id(entry);
         match kind {
             "task_started" | "turn_context" => {
                 let id = id.unwrap_or_else(|| {
@@ -377,7 +383,11 @@ impl Cursor {
                     continue;
                 };
                 let payload = &row["payload"];
-                if row["type"] == "turn_context" && payload["turn_id"].as_str() == Some(id.as_str())
+                if row["type"] == "turn_context"
+                    && turn_id(&row).as_ref() == Some(id)
+                    && (payload.get("thread_id").is_none()
+                        || (self.trace.thread.is_some()
+                            && ident(payload, "thread_id") == self.trace.thread))
                 {
                     let at = row["timestamp"]
                         .as_str()
@@ -692,6 +702,20 @@ mod tests {
     }
 
     #[test]
+    fn legacy_replay_turn_keys_match_nested_and_top_level_shapes() {
+        let mut trace = Trace::default();
+        trace.ingest(&json!({"type":"turn_context","turnId":"older","payload":{"model":"alpha"}}));
+        ingest(
+            &mut trace,
+            "token_usage_record",
+            json!({"turnId":"older","model":"alpha"}),
+        );
+        let item = trace.take("older").unwrap();
+        assert_eq!(item.usage_count, 1);
+        assert_eq!(item.context.unwrap().model, "alpha");
+    }
+
+    #[test]
     fn legacy_fields_never_create_fallback_model() {
         let mut trace = Trace::default();
         ingest(
@@ -804,9 +828,16 @@ mod tests {
         writeln!(
             file,
             "{}",
+            json!({"type":"session_meta","payload":{"id":"child","session_id":"parent"}})
+        )
+        .unwrap();
+        writeln!(
+            file,
+            "{}",
             json!({"type":"turn_context","payload":context("t","new-id")})
         )
         .unwrap();
+        writeln!(file,"{}",json!({"type":"turn_context","payload":{"thread_id":"parent","turn_id":"t","model":"wrong-thread"}})).unwrap();
         file.write_all(&vec![b' '; TAIL as usize + 100]).unwrap();
         writeln!(file).unwrap();
         writeln!(

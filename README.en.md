@@ -35,7 +35,7 @@ Paper tabs follow the two pages and switch to one sheet in narrow or short windo
 
 ### Check the most recent model
 
-Open **Models → Model monitor** to follow the last Codex log written or select a thread. The widget shows its latest model and available reasoning effort by default. Select the reading to open the monitor. You can hide this reading or turn off monitoring. Expand a turn to compare your selection, settings, context, routes and usage. Session replay covers older turns. Copying JSON includes recent model evidence for the chosen thread without paths or conversations.
+Open **Models → Model monitor** to follow the last Codex log written or select a thread. The widget shows its latest model and available reasoning effort by default. Select the reading to track that thread. Choose **Follow last write** to resume automatic selection. You can hide this reading or turn off monitoring. Expand a turn to compare your selection, settings, context, routes and usage. Session replay covers older turns. Copying JSON includes recent model evidence for the chosen thread without paths or conversations.
 
 - This view and the visible widget check changes about every 10 seconds. In-app alerts are off by default. Enabling them adds a check about every 30 seconds elsewhere for new differences. Last write does not identify the foreground window. Context IDs come from the log and cannot identify an OS window.
 - The monitor selects the 12 most recently written uncompressed logs from recent index entries and active folders for today and yesterday. It starts with the last 2 MiB per file and retains up to 16 turns and 64 model samples per turn. Long turns use a bounded context lookup. Resumed older threads may need the regular scan. Missing context is marked.

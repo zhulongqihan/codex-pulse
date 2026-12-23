@@ -49,6 +49,9 @@ describe("local evidence boundaries", () => {
     expect(freshAlerts(prior, snap(turn("auto")))).toEqual([]);
     expect(freshAlerts(prior, snap(turn("new-model-20261102")))).toEqual([]);
     expect(freshAlerts(prior, snap({ ...turn(), previous: reading("old") }))).toEqual([]);
+    const pending = snap({ ...turn(), usage: [], usageCount: 0 }, end);
+    expect(freshAlerts(pending, { ...next, unreadable: 1 })).toHaveLength(1);
+    expect(freshAlerts(prior, { ...next, threads: [...next.threads, { ...next.threads[0], key: "peer" }] })).toHaveLength(2);
   });
   it("omits file, thread, parent, turn and context identifiers from clipboard reports", () => {
     const snapshot = snap(turn());

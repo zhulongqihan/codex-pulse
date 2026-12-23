@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { freshAlerts, type MonitorSnapshot } from "@/lib/model-monitor";
+import { freshAlerts, inspectTurn, type MonitorSnapshot } from "@/lib/model-monitor";
 
 export const monitorKey = "codexpulse.model-monitor.v1";
 export function preference() {
@@ -18,15 +18,18 @@ export function useModelMonitor(source: string | undefined, visible: boolean) {
   const [failure, setFailure] = useState(false);
   const [savingFailed, setSavingFailed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [alert, setAlert] = useState<{thread: string; turn: string} | null>(null);
+  const [alerts, setAlerts] = useState<{thread: string; turn: string}[]>([]);
+  const alert = alerts.at(0) ?? null;
   const [jump, setJump] = useState<typeof alert>(null);
   const [refresh, setRefresh] = useState(0);
   const previous = useRef<MonitorSnapshot | null>(null);
   const configure = (changes: Partial<typeof prefs>) => {
     const next = { ...prefs, ...changes };
     setPrefs(next);
-    setAlert(null);
-    if (prefs.alerts !== next.alerts || prefs.enabled !== next.enabled) previous.current = null;
+    if (prefs.alerts !== next.alerts || prefs.enabled !== next.enabled) {
+      setAlerts([]);
+      previous.current = null;
+    }
     try { localStorage.setItem(monitorKey, JSON.stringify(next)); setSavingFailed(false); }
     catch { setSavingFailed(true); }
     if (!next.enabled) {
@@ -39,7 +42,7 @@ export function useModelMonitor(source: string | undefined, visible: boolean) {
   useEffect(() => {
     previous.current = null;
     setSnapshot(null);
-    setAlert(null);
+    setAlerts([]);
     setJump(null);
   }, [source]);
   const foreground = visible && active;
@@ -54,9 +57,13 @@ export function useModelMonitor(source: string | undefined, visible: boolean) {
         const value = await invoke<MonitorSnapshot | null>("read_model_monitor", { enabled: true, refresh: manual });
         if (stale || !value) return;
         if (prefs.alerts) {
-          if (previous.current?.source !== value.source) setAlert(null);
+          const changed = previous.current?.source !== value.source;
           const found = freshAlerts(previous.current, value);
-          if (found.length) setAlert(found[0]);
+          setAlerts(pending => changed ? [] : [
+            ...pending.filter(item => value.threads.find(t => t.key === item.thread)?.turns
+              .some(t => t.key === item.turn && inspectTurn(t).alertable)),
+            ...found,
+          ]);
         }
         previous.current = value;
         setSnapshot(value);
@@ -76,8 +83,8 @@ export function useModelMonitor(source: string | undefined, visible: boolean) {
   const clearJump = useCallback(() => setJump(null), []);
   return { prefs, configure, setActive, snapshot, failure, savingFailed, loading, alert,
     openFromWidget: setJump,
-    dismiss: () => setAlert(null),
-    reveal: () => { setJump(alert); setAlert(null); },
+    dismiss: () => setAlerts(items => items.slice(1)),
+    reveal: () => { setJump(alert); setAlerts(items => items.slice(1)); },
     jump, clearJump, refresh: () => setRefresh(v => v + 1) };
 }
 
