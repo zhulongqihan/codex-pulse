@@ -4,6 +4,15 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-26
+
+### Fixed / 修复
+
+- 自动扫描、手动刷新统计和项目重扫逐行解析普通和压缩日志，降低长会话更新时的内存峰值。
+- Automatic scans, manual usage refreshes and project rescans now stream plain and compressed logs to reduce peak memory use for long sessions.
+
+[完整中英说明 / Full release notes](docs/releases/v0.16.1.md)
+
 ## [0.16.0] - 2026-12-26
 
 ### Added / 新增
@@ -526,7 +535,8 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 Earlier releases remain available in [GitHub Releases](https://github.com/zhulongqihan/codex-pulse/releases). / 更早版本保留在 GitHub Releases。
 
-[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/zhulongqihan/codex-pulse/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.14...v0.15.0

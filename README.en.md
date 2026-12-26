@@ -31,7 +31,9 @@ A quiet quota-pacing companion for Codex on Windows: view remaining quota and re
 - **Exports and updates:** XLSX/Markdown contain range summary, daily, model and project statistics. Pulse updates verify the release signature, product, platform and package digest, preserving data and restoring the previous executable if startup fails.
 - **Help and feedback:** find usage guidance, experience discussions and bug reporting in settings. Preview a minimal summary of visible environment and selected options before copying it; account data, logs and conversations are not uploaded automatically.
 
-Paper tabs follow the two pages and switch to one sheet in narrow or short windows. [0.16.0 release notes](docs/releases/v0.16.0.md#english)
+Paper tabs follow the two pages and switch to one sheet in narrow or short windows.
+
+**0.16.1** scans plain and compressed session logs one line at a time to reduce peak memory use during usage refreshes. Changed logs are still read from the beginning, and replay still loads the full text. [Release notes](docs/releases/v0.16.1.md#english)
 
 ### Refresh local usage from the widget
 

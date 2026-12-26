@@ -173,9 +173,12 @@ pub fn rescan_session(
             })
         })
         .ok_or_else(|| "Session file no longer exists".to_string())?;
+    // The replay response includes the original JSONL. Use these same bytes for its
+    // statistics so replay and totals cannot see different snapshots of an active log.
     let raw = read_session_file(&file.path)?;
     let scan = if rollups_match_timezone(&tx, &timezone)? {
-        let rollup = parse_rollup(file, &raw, &timezone, &scanned_at, pricing)?;
+        let parsed = parse_session_stream(&file.path, raw.as_bytes(), &timezone, None)?;
+        let rollup = parsed.into_rollup(file, &timezone, &scanned_at, pricing);
         remove_duplicate_rollups(&tx, file, &cached)?;
         upsert_session_file_rollups(&tx, &[rollup], &scanned_at)?;
         finish_scoped_scan(
@@ -268,21 +271,16 @@ pub fn rescan_project(
         let unchanged = previous.is_some_and(|rollup| {
             rollup.modified_at_ms == file.modified_at_ms && rollup.size_bytes == file.size_bytes
         });
-        // Changed or new files need only a metadata pass to discover project membership.
-        let raw = if belonged || !unchanged || previous.is_some_and(|rollup| rollup.rows.is_empty())
-        {
-            Some(read_session_file(&file.path)?)
-        } else {
-            None
-        };
-        let belongs = raw
-            .as_deref()
-            .is_some_and(|raw| log_has_project(raw, project));
-        if !belonged && !belongs {
+        if !belonged && unchanged && previous.is_some_and(|rollup| !rollup.rows.is_empty()) {
             continue;
         }
-        let raw = raw.unwrap_or_default();
-        let rollup = parse_rollup(file, &raw, &timezone, &scanned_at, pricing)?;
+        // An old member must be replaced even if it moved. For other candidates, find
+        // membership while parsing so a late context change doesn't require a second read.
+        let parsed = load_session_stats(&file.path, &timezone, (!belonged).then_some(project))?;
+        if !parsed.matches_project {
+            continue;
+        }
+        let rollup = parsed.into_rollup(file, &timezone, &scanned_at, pricing);
         remove_duplicate_rollups(&tx, file, &cached)?;
         upsert_session_file_rollups(&tx, &[rollup], &scanned_at)?;
         metrics.files_parsed += 1;
@@ -320,55 +318,32 @@ fn rollup_has_project(rollup: &SessionFileRollup, project: &str) -> bool {
         .any(|row| row.projects.contains_key(project))
 }
 
-fn log_has_project(raw: &str, project: &str) -> bool {
-    let mut current_project = None;
-    for entry in raw
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-    {
-        let payload = entry.get("payload").unwrap_or(&Value::Null);
-        match entry.get("type").and_then(Value::as_str) {
-            Some("session_meta") => current_project = extract_project_path(payload),
-            Some("turn_context") => {
-                if let Some(path) = extract_project_path(payload) {
-                    current_project = Some(path);
-                }
-            }
-            Some("event_msg")
-                if payload.get("type").and_then(Value::as_str) == Some("token_count") =>
-            {
-                if current_project.as_deref().unwrap_or("Unknown") == project {
-                    return true;
-                }
-            }
-            _ => continue,
-        }
-        if current_project.as_deref() == Some(project) {
-            return true;
-        }
-    }
-    false
+struct SessionStats {
+    events: Vec<UsageEvent>,
+    title: String,
+    quota: SessionQuotaRollup,
+    turn_count: usize,
+    matches_project: bool,
 }
 
-fn parse_rollup(
-    file: &SessionFile,
-    raw: &str,
-    timezone: &str,
-    updated_at: &str,
-    pricing: &PricingSource,
-) -> Result<SessionFileRollup, String> {
-    let mut events = Vec::new();
-    let (title, quota, turn_count) = parse_session_file_with_quota(raw, &mut events, timezone)
-        .map_err(|error| format!("Failed to parse session {}: {error}", file.path.display()))?;
-    Ok(SessionFileRollup {
-        path: file.cache_key.clone(),
-        modified_at_ms: file.modified_at_ms,
-        size_bytes: file.size_bytes,
-        rows: build_daily_rows(&events, timezone, updated_at, pricing),
-        prompt_title: Some(title),
-        turn_count,
-        quota_usage: Some(quota),
-    })
+impl SessionStats {
+    fn into_rollup(
+        self,
+        file: &SessionFile,
+        timezone: &str,
+        updated_at: &str,
+        pricing: &PricingSource,
+    ) -> SessionFileRollup {
+        SessionFileRollup {
+            path: file.cache_key.clone(),
+            modified_at_ms: file.modified_at_ms,
+            size_bytes: file.size_bytes,
+            rows: build_daily_rows(&self.events, timezone, updated_at, pricing),
+            prompt_title: Some(self.title),
+            turn_count: self.turn_count,
+            quota_usage: Some(self.quota),
+        }
+    }
 }
 
 fn remove_duplicate_rollups(
@@ -490,22 +465,12 @@ fn load_daily_rows(
             continue;
         }
 
-        let mut events = Vec::new();
-        let (prompt_title, quota_usage, turn_count) =
-            load_session_file_with_quota(&file.path, &mut events, timezone)?;
-        let rows = build_daily_rows(&events, timezone, updated_at, pricing_source);
+        let parsed = load_session_stats(&file.path, timezone, None)?;
+        let rollup = parsed.into_rollup(file, timezone, updated_at, pricing_source);
         metrics.files_parsed += 1;
         metrics.bytes_read += file.size_bytes as u64;
-        changed_rollups.push(SessionFileRollup {
-            path: file.cache_key.clone(),
-            modified_at_ms: file.modified_at_ms,
-            size_bytes: file.size_bytes,
-            rows: rows.clone(),
-            prompt_title: Some(prompt_title),
-            turn_count,
-            quota_usage: Some(quota_usage),
-        });
-        all_rows.extend(rows);
+        all_rows.extend(rollup.rows.iter().cloned());
+        changed_rollups.push(rollup);
     }
 
     let mut rows = merge_daily_rows(all_rows, updated_at);
@@ -611,24 +576,30 @@ fn modified_at_ms(metadata: &fs::Metadata) -> i64 {
 
 #[cfg(test)]
 fn load_session_file(path: &Path, events: &mut Vec<UsageEvent>) -> Result<String, String> {
-    load_session_file_with_quota(path, events, "UTC").map(|(title, _, _)| title)
+    let parsed = load_session_stats(path, "UTC", None)?;
+    events.extend(parsed.events);
+    Ok(parsed.title)
 }
 
-fn load_session_file_with_quota(
+fn load_session_stats(
     path: &Path,
-    events: &mut Vec<UsageEvent>,
     timezone: &str,
-) -> Result<(String, SessionQuotaRollup, usize), String> {
-    let content = read_session_file(path)?;
-    parse_session_file_with_quota(&content, events, timezone)
-        .map_err(|error| format!("Failed to parse session {}: {error}", path.display()))
+    required_project: Option<&str>,
+) -> Result<SessionStats, String> {
+    let reader = open_session_file(path)
+        .map_err(|error| format!("Failed to read session {}: {error}", path.display()))?;
+    parse_session_stream(path, reader, timezone, required_project)
 }
 
-fn parse_session_file_with_quota(
-    content: &str,
-    events: &mut Vec<UsageEvent>,
+fn parse_session_stream(
+    path: &Path,
+    mut reader: impl BufRead,
     timezone: &str,
-) -> Result<(String, SessionQuotaRollup, usize), String> {
+    required_project: Option<&str>,
+) -> Result<SessionStats, String> {
+    let mut events = Vec::new();
+    let mut matches_project = required_project.is_none();
+    let mut deferred_error = None;
     let mut previous_totals: Option<RawUsage> = None;
     let mut current_model: Option<String> = None;
     let mut current_model_is_fallback = false;
@@ -637,11 +608,18 @@ fn parse_session_file_with_quota(
     let mut has_turn_context = false;
     let mut turns = crate::session_replay::SessionTurnCounter::default();
     let mut quota_snapshots = Vec::new();
-    let event_start = events.len();
-
-    let mut lines = content.lines().enumerate().peekable();
+    let mut line = String::new();
+    let mut line_number = 0;
     let mut valid_records = 0;
-    while let Some((index, line)) = lines.next() {
+    loop {
+        line.clear();
+        let bytes = reader
+            .read_line(&mut line)
+            .map_err(|error| format!("Failed to read session {}: {error}", path.display()))?;
+        if bytes == 0 {
+            break;
+        }
+        line_number += 1;
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -649,10 +627,24 @@ fn parse_session_file_with_quota(
 
         let entry = match serde_json::from_str::<Value>(trimmed) {
             Ok(entry) => entry,
-            // Codex may still be appending the final record when we take the snapshot.
-            Err(error) if error.is_eof() && lines.peek().is_none()
-                && !content.ends_with('\n') && valid_records > 0 => break,
-            Err(error) => return Err(format!("Invalid JSON at line {}: {error}", index + 1)),
+            // read_line retains the delimiter. Only a final line cut off at EOF
+            // can still be in flight; a newline makes even the last record final.
+            Err(error) if error.is_eof() && !line.ends_with('\n') && valid_records > 0 => break,
+            Err(error) => {
+                // Unrelated files must not block a project rescan. A later context
+                // can still match, so retain the first error until we know the scope.
+                let message = || {
+                    format!(
+                        "Failed to parse session {}: Invalid JSON at line {line_number}: {error}",
+                        path.display()
+                    )
+                };
+                if matches_project {
+                    return Err(message());
+                }
+                deferred_error.get_or_insert_with(message);
+                continue;
+            }
         };
         valid_records += 1;
 
@@ -665,30 +657,34 @@ fn parse_session_file_with_quota(
             prompt_title = prompt_title_from_entry(&entry, has_turn_context);
         }
 
-        if entry_type == Some("session_meta") {
-            current_project_path =
-                extract_project_path(entry.get("payload").unwrap_or(&Value::Null));
-            continue;
-        }
-
-        if entry_type == Some("turn_context") {
-            let payload = entry.get("payload").unwrap_or(&Value::Null);
-            if let Some(model) = extract_model(payload) {
-                current_model = Some(model);
-                current_model_is_fallback = false;
-            }
-            if let Some(project_path) = extract_project_path(payload) {
-                current_project_path = Some(project_path);
-            }
-            continue;
-        }
-
-        if entry_type != Some("event_msg") {
-            continue;
-        }
-
         let payload = entry.get("payload").unwrap_or(&Value::Null);
-        if payload.get("type").and_then(Value::as_str) != Some("token_count") {
+        match entry_type {
+            Some("session_meta") => current_project_path = extract_project_path(payload),
+            Some("turn_context") => {
+                if let Some(model) = extract_model(payload) {
+                    current_model = Some(model);
+                    current_model_is_fallback = false;
+                }
+                if let Some(project_path) = extract_project_path(payload) {
+                    current_project_path = Some(project_path);
+                }
+            }
+            Some("event_msg")
+                if payload.get("type").and_then(Value::as_str) == Some("token_count") => {}
+            _ => continue,
+        }
+        if !matches_project {
+            let project = current_project_path
+                .as_deref()
+                .or_else(|| (entry_type == Some("event_msg")).then_some("Unknown"));
+            if project == required_project {
+                if let Some(error) = deferred_error {
+                    return Err(error);
+                }
+                matches_project = true;
+            }
+        }
+        if entry_type != Some("event_msg") {
             continue;
         }
 
@@ -760,27 +756,30 @@ fn parse_session_file_with_quota(
         });
     }
 
-    Ok((
-        prompt_title.unwrap_or_default(),
-        build_quota_rollup(&quota_snapshots, &events[event_start..], timezone),
-        turns.len(),
-    ))
+    drop(line);
+    Ok(SessionStats {
+        title: prompt_title.unwrap_or_default(),
+        quota: build_quota_rollup(&quota_snapshots, &events, timezone),
+        turn_count: turns.len(),
+        events,
+        matches_project,
+    })
 }
 
 fn backfill_session_metadata(path: &Path, timezone: &str, rollup: &mut SessionFileRollup) -> bool {
-    match load_session_file_with_quota(path, &mut Vec::new(), timezone) {
-        Ok((title, quota_usage, turn_count)) => {
-            rollup.turn_count = turn_count;
+    match load_session_stats(path, timezone, None) {
+        Ok(parsed) => {
+            rollup.turn_count = parsed.turn_count;
             if rollup
                 .prompt_title
                 .as_deref()
                 .unwrap_or_default()
                 .is_empty()
             {
-                rollup.prompt_title = Some(title);
+                rollup.prompt_title = Some(parsed.title);
             }
             if rollup.quota_usage.is_none() {
-                rollup.quota_usage = Some(quota_usage);
+                rollup.quota_usage = Some(parsed.quota);
             }
             true
         }
@@ -1476,8 +1475,9 @@ mod tests {
                 1,
             ),
         ] {
-            let (_, _, count) = parse_session_file_with_quota(raw, &mut Vec::new(), "UTC").unwrap();
-            assert_eq!(count, expected);
+            let parsed =
+                parse_session_stream(Path::new("test"), raw.as_bytes(), "UTC", None).unwrap();
+            assert_eq!(parsed.turn_count, expected);
         }
     }
 
@@ -2338,7 +2338,7 @@ mod tests {
         )
         .unwrap();
 
-        let (_, quota, _) = load_session_file_with_quota(&path, &mut Vec::new(), "UTC").unwrap();
+        let quota = load_session_stats(&path, "UTC", None).unwrap().quota;
 
         assert_eq!(quota.session.five_hour.len(), 1);
         assert_eq!(quota.session.weekly.len(), 1);
@@ -2838,6 +2838,160 @@ mod tests {
         fs::set_permissions(nested, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(result.unwrap_err().contains("Cannot scan"));
         assert_eq!(scoped_snapshot(&db), snapshot);
+    }
+
+    #[test]
+    fn stream_handles_split_utf8_and_read_failures_without_draining_a_bad_file() {
+        use std::io::{self, BufReader, Read};
+
+        let path = Path::new("chunked.jsonl");
+        let raw = scoped_log("/repo/界", 100, "跨缓冲区 🧪").replace('\n', "\r\n");
+        let input = BufReader::with_capacity(1, raw.as_bytes());
+        let parsed = parse_session_stream(path, input, "UTC", Some("/repo/界")).unwrap();
+        assert!(parsed.matches_project);
+        assert_eq!(parsed.title, "跨缓冲区 🧪");
+        assert_eq!(parsed.events.len(), 1);
+        assert_eq!(parsed.events[0].usage.total_tokens, 110);
+        assert_eq!(
+            parsed.quota.session.five_hour[0].observed_delta_percent,
+            2.0
+        );
+
+        struct FailedRead;
+        impl Read for FailedRead {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("stream failure"))
+            }
+        }
+        let error_after = |bytes: &[u8]| {
+            let reader = bytes.chain(BufReader::new(FailedRead));
+            parse_session_stream(path, reader, "UTC", None)
+                .err()
+                .unwrap()
+        };
+        let error = error_after(b"\nnot-json\n");
+        assert!(error.contains("Invalid JSON at line 2"), "{error}");
+        let error = error_after(b"{}\n{\"partial\":");
+        assert!(error.contains("Failed to read session"), "{error}");
+        assert!(error.contains("stream failure"), "{error}");
+    }
+
+    #[test]
+    fn stream_handles_large_lines_spanning_compressed_frames_and_preserves_cumulative_counts() {
+        let (_tmp, home, mut db) = scoped_fixture();
+        let path = home.join("sessions/framed.jsonl.zst");
+        let token = |input, second| {
+            serde_json::json!({
+                "type": "event_msg",
+                "timestamp": format!("2026-09-01T09:00:{second:02}Z"),
+                "payload": {"type":"token_count","info":{"total_token_usage":{
+                    "input_tokens":input,"output_tokens":10,"total_tokens":input+10
+                }}}
+            })
+        };
+        let big = serde_json::json!({
+            "type":"response_item",
+            "payload":{"type":"function_call_output","output":"x".repeat(256 * 1024)}
+        });
+        let data = format!("{}\n{big}\n{}", token(100, 1), token(140, 2));
+        let compressed = |bytes: &[u8]| zstd::stream::encode_all(bytes, 0).unwrap();
+        let (a, b) = data.as_bytes().split_at(128 * 1024);
+        fs::write(&path, [compressed(a), compressed(b)].concat()).unwrap();
+        let pricing = PricingSource::embedded();
+        scan_codex_usage(&mut db, &pricing, Some(home.clone()), Some("UTC".into())).unwrap();
+        let stats =
+            rescan_project(&mut db, &pricing, Some(home), Some("UTC".into()), "Unknown").unwrap();
+        assert_eq!(stats.metrics.files_parsed, 1);
+        let rows = crate::db::query_all_daily_rows(&db).unwrap();
+        assert_eq!(rows[0].projects["Unknown"].total_tokens, 150);
+        assert_eq!(rows[0].total_tokens, 150);
+    }
+
+    #[test]
+    fn scoped_stream_reports_only_relevant_bad_json_even_before_project_is_known() {
+        let (_tmp, home, mut db) = scoped_fixture();
+        let a = home.join("sessions/a.jsonl");
+        let b = home.join("sessions/b.jsonl.zst");
+        let pricing = PricingSource::embedded();
+        fs::write(&a, scoped_log("/repo/a", 100, "original")).unwrap();
+        scan_codex_usage(&mut db, &pricing, Some(home.clone()), Some("UTC".into())).unwrap();
+        let scoped = |db: &mut Connection| {
+            rescan_project(
+                db,
+                &pricing,
+                Some(home.clone()),
+                Some("UTC".into()),
+                "/repo/a",
+            )
+        };
+
+        let unrelated = format!("\r\nbroken\r\n{}", scoped_log("/repo/b", 900, "other"));
+        write_compressed(&b, &unrelated);
+        assert_eq!(scoped(&mut db).unwrap().metrics.files_parsed, 1);
+        let original = scoped_snapshot(&db);
+
+        // A later context can turn a previously unrelated file into part of the project.
+        fs::write(&a, scoped_log("/repo/a", 400, "updated")).unwrap();
+        let mixed = format!(
+            "{unrelated}\n{}",
+            scoped_log("/repo/a", 200, "same project")
+        );
+        write_compressed(&b, &mixed);
+        let message = scoped(&mut db).unwrap_err();
+        assert!(message.contains("Invalid JSON at line 2"), "{message}");
+        assert_eq!(scoped_snapshot(&db), original);
+
+        write_compressed(&b, &mixed.replace("broken\r\n", ""));
+        assert_eq!(scoped(&mut db).unwrap().metrics.files_parsed, 2);
+        let days = crate::db::query_all_daily_rows(&db).unwrap();
+        assert_eq!(days[0].total_tokens, 410 + 910 + 210);
+        assert_eq!(days[0].projects["/repo/a"].total_tokens, 620);
+    }
+
+    #[test]
+    fn stream_accepts_only_an_unterminated_partial_tail_after_a_valid_record() {
+        let (_tmp, home, mut db) = scoped_fixture();
+        let path = home.join("sessions/tail.jsonl");
+        let pricing = PricingSource::embedded();
+        let scan = |db: &mut Connection| {
+            scan_codex_usage(db, &pricing, Some(home.clone()), Some("UTC".into()))
+        };
+        let data = format!(
+            "\r\n{}\r\n",
+            scoped_log("/repo/a", 100, "日记").replace('\n', "\r\n")
+        );
+        let partial = format!("{data}{{\"type\":");
+        fs::write(&path, &partial).unwrap();
+        scan(&mut db).unwrap();
+        let original = scoped_snapshot(&db);
+        for (invalid, line) in [
+            (format!("{partial}\r\n"), 7),
+            (format!("{data}bad"), 7),
+            (String::from("\n{\"partial\":"), 2),
+        ] {
+            fs::write(&path, invalid).unwrap();
+            let message = scan(&mut db).unwrap_err();
+            assert!(
+                message.contains(&format!("Invalid JSON at line {line}:")),
+                "{message}"
+            );
+            assert_eq!(scoped_snapshot(&db), original);
+        }
+        let mut broken = data.as_bytes().to_vec();
+        broken.extend_from_slice(b"\xff\n");
+        fs::write(&path, broken).unwrap();
+        assert!(scan(&mut db)
+            .unwrap_err()
+            .contains("Failed to read session"));
+        assert_eq!(scoped_snapshot(&db), original);
+
+        let complete = format!("{data}{}", scoped_log("/repo/a", 50, "completed"));
+        fs::write(&path, complete).unwrap();
+        scan(&mut db).unwrap();
+        assert_eq!(
+            crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens,
+            170
+        );
     }
 
     #[test]
