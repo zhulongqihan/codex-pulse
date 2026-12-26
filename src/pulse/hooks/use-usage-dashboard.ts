@@ -5,6 +5,7 @@ import { disable as disableAutostart, enable as enableAutostart, isEnabled as is
 import { buildPulseIntegration } from "@/lib/pulse-integration";
 import { buildLocalUsageSummary } from "@/lib/local-usage-summary";
 import { listen } from "@tauri-apps/api/event";
+import { widgetRefreshEvent, type LocalRefresh, type TrayPopoverData } from "@/lib/tray-popover";
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,7 +49,6 @@ import {
 } from "@/lib/api";
 import { formatCurrency, formatCurrencyShort, formatNumber } from "@/lib/formatters";
 import type { TrayQuotaIndicator, TrayMetricIndicator } from "@/lib/tray-icon";
-import type { TrayPopoverData } from "@/lib/tray-popover";
 import { quotaWindowKind, quotaWindowLabel } from "@/lib/quota-windows";
 import { REFRESH_MINUTES } from "@/lib/legacy-preferences";
 import type { DashboardView } from "@/components/dashboard-header";
@@ -157,6 +157,8 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
   const [windowActivationError, setWindowActivationError] = useState<string | null>(null);
   const forecast = useCodexForecast(accountVisible, i18n.language);
   const [isScanning, setIsScanning] = useState(true);
+  const [backgroundScanning, setBackgroundScanning] = useState(false);
+  const [localSuccess, setLocalSuccess] = useState<LocalRefresh["success"]>(null);
   const [hasScanned, setHasScanned] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<UsageDiagnostics | null>(null);
@@ -369,7 +371,15 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
   const localReloadGeneration = useRef(0);
   const currentRange = useRef(range);
 
-  const loadOverview = useEffectEvent(async (nextRange: RangeKey) => {
+  const recordLocalSuccess = (scannedAt: string | undefined) => {
+    const through = Date.parse(scannedAt ?? "");
+    if (!Number.isFinite(through)) return;
+    const completedAt = Date.now();
+    lastAutoScanTimeRef.current = completedAt;
+    setLocalSuccess(previous => previous && previous.through >= through ? previous : { through, completedAt });
+  };
+
+  const loadOverview = useEffectEvent(async (nextRange: RangeKey, scannedAt?: string) => {
     if (nextRange !== currentRange.current) return;
     const generation = ++overviewGeneration.current;
     const isCurrent = () => generation === overviewGeneration.current && nextRange === currentRange.current;
@@ -386,6 +396,9 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
       if (requested.status === "rejected") throw requested.reason;
       const data = requested.value;
       if (nextRange === "1d") setTodayOverview(data);
+      // Changing a date filter, an account update, or a failed daily read
+      // must not advance the time shown on the floating widget.
+      if (scannedAt && (nextRange === "1d" || today.status === "fulfilled")) recordLocalSuccess(scannedAt);
       setOverview(data);
       setError(null);
       return data;
@@ -498,7 +511,7 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
     }
   });
 
-  const scanAndReloadOverview = useEffectEvent(async (startedAt: number, options?: { force?: boolean }) => {
+  const scanAndReloadOverview = useEffectEvent(async (startedAt: number, options?: { force?: boolean; localOnly?: boolean }) => {
     if (scanInFlightRef.current) {
       await scanInFlightRef.current;
       return;
@@ -513,13 +526,13 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
         const filesReused = scan.metrics?.filesReused ?? 0;
         const filesParsed = scan.metrics?.filesParsed ?? 0;
         setScanMessage({ key: "hero.synced_message", values: { days: scan.importedDays, reused: filesReused, parsed: filesParsed } });
-        const data = await loadOverview(currentRange.current);
+        const data = await loadOverview(currentRange.current, scan.scannedAt);
         setScanError(null);
         if (!data || data.totals.totalTokens === 0 || view === "settings") await loadDiagnostics();
         if (view === "monthly" || monthlyUsage) await loadMonthlyUsage();
         if (view === "sessions") await loadSessions();
         setLastRescanDurationMs(performance.now() - startedAt);
-        if (!options?.force && filesParsed > 0) void loadCodexLimits({ force: true });
+        if (!options?.force && !options?.localOnly && filesParsed > 0) void loadCodexLimits({ force: true });
       } catch (error) {
         setScanError(errorMessage(error, "Local scan failed."));
         await loadDiagnostics();
@@ -725,8 +738,8 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
     // Reload overview to keep UI fresh
     const filesParsed = refresh.scan?.metrics?.filesParsed ?? 0;
     const isForeground = document.visibilityState === "visible";
-    if (isForeground || filesParsed > 0) {
-      const data = await loadOverview(currentRange.current);
+    if (isForeground || filesParsed > 0 || isTodayStale || !todayOverview) {
+      const data = await loadOverview(currentRange.current, refresh.scan?.scannedAt);
       if (data?.totals.totalTokens === 0) await loadDiagnostics();
       if (view === "monthly" || monthlyUsage) {
         await loadMonthlyUsage();
@@ -734,6 +747,9 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
       if (view === "sessions") {
         await loadSessions();
       }
+    } else {
+      // No new files still means a successful automatic check.
+      recordLocalSuccess(refresh.scan?.scannedAt);
     }
   });
 
@@ -827,43 +843,41 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
     };
   }, [bootstrapped, runAutoRescan, autoRefreshIntervalMinutes]);
 
-  // Listen for background refresh events emitted from the Rust backend
+  const refreshFromWidget = useEffectEvent(async () => {
+    if (isResetting || isRefreshing || isScanning || backgroundScanning || scanInFlightRef.current) return;
+    try {
+      await scanAndReloadOverview(performance.now(), { localOnly: true });
+    } catch {
+      // The shared scanner has already set scanError for the widget and dashboard.
+    }
+  });
+
   useEffect(() => {
     if (!bootstrapped) return;
-
     let cancelled = false;
-    let unlistenFn: (() => void) | null = null;
-    let unlistenError: (() => void) | null = null;
-
-    const setupListener = async () => {
+    const stops: (() => void)[] = [];
+    const add = (registration: Promise<() => void>) => {
+      void registration.then(stop => { if (cancelled) stop(); else stops.push(stop); })
+        .catch(err => console.error("Failed to register refresh listener:", err));
+    };
+    add(listen(widgetRefreshEvent, () => { if (!cancelled) void refreshFromWidget(); }));
+    add(listen("background-refresh-started", () => setBackgroundScanning(true)));
+    add(listen<string>("background-refresh-failed", event => {
+      setBackgroundScanning(false);
+      setScanError(event.payload);
+      void loadDiagnostics();
+    }));
+    add(listen<UsageRefreshResponse>("background-refresh-completed", async event => {
       try {
-        const stopErrors = await listen<string>("background-refresh-failed", (event) => {
-          setScanError(event.payload);
-          void loadDiagnostics();
-        });
-        if (cancelled) stopErrors();
-        else unlistenError = stopErrors;
-        const unsubscribe = await listen<UsageRefreshResponse>("background-refresh-completed", async (event) => {
-          await handleBackgroundRefreshCompleted(event.payload);
-          window.dispatchEvent(new Event("session-credits-revalidate"));
-        });
-        if (cancelled) {
-          unsubscribe();
-        } else {
-          unlistenFn = unsubscribe;
-        }
-      } catch (err) {
-        console.error("Failed to setup background refresh listener:", err);
+        await handleBackgroundRefreshCompleted(event.payload);
+        window.dispatchEvent(new Event("session-credits-revalidate"));
+      } catch (error) {
+        setScanError(errorMessage(error, "Background refresh failed."));
+      } finally {
+        setBackgroundScanning(false);
       }
-    };
-
-    void setupListener();
-
-    return () => {
-      cancelled = true;
-      unlistenFn?.();
-      unlistenError?.();
-    };
+    }));
+    return () => { cancelled = true; stops.forEach(stop => stop()); };
   }, [bootstrapped]);
 
   // Update tray icon whenever limits, overview, translation, or tray settings change
@@ -975,6 +989,12 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
     }
 
     const widgetData: TrayPopoverData = {
+        localRefresh: {
+          success: localSuccess,
+          busy: isScanning || backgroundScanning || isResetting || isRefreshing,
+          failed: scanError !== null || isTodayStale,
+          intervalMinutes: autoRefreshIntervalMinutes,
+        },
         quotaIdentityRevision: quotaIdentityRevision.current,
         localUsage: buildLocalUsageSummary(todayOverview, scanError !== null || isTodayStale),
         integration: buildPulseIntegration(todayOverview, codexLimits, scanError !== null || isTodayStale, codexLimitsError !== null, new Date(), {
@@ -1020,6 +1040,12 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
     codexLimits,
     codexLimitsError,
     scanError,
+    localSuccess,
+    isScanning,
+    backgroundScanning,
+    isResetting,
+    isRefreshing,
+    autoRefreshIntervalMinutes,
     todayOverview,
     isTodayStale,
     trayTitleShow,
@@ -1139,6 +1165,7 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
       setCodexLimitsError(null);
       setOverview(null);
       setTodayOverview(null);
+      setLocalSuccess(null);
       setIsTodayStale(false);
       setMonthlyUsage(null);
       setSessions([]);
@@ -1210,6 +1237,7 @@ export function useUsageDashboard({ accountVisible = false }: { accountVisible?:
 
     try {
       await resetUsageState();
+      setLocalSuccess(null);
       await scanAndReloadOverview(startedAt, { force: true });
       setScanMessage({ key: "hero.reset_rebuilt_message" });
     } catch (resetError) {

@@ -1,4 +1,5 @@
 import { useWidgetModel } from "./widget-model";
+import { WidgetRefresh } from "./widget-refresh";
 import { useCallback, useId, useRef, useState } from "react";
 import { Bell, ChevronDown, ChevronUp, ExternalLink, GripHorizontal, Pin, PinOff, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -34,9 +35,12 @@ export function PulseWidget() {
   const empty = coach.remainingPercent == null;
   const effectiveSkin = preferences.widgetSkin && preferences.widgetSkin !== 'follow' ? preferences.widgetSkin : preferences.skinId;
   const paper = effectiveSkin === 'paper';
-  const model = useWidgetModel(preferences.widgetVisible, language, () => setActionFailed(true));
+  const [usageAt, setUsageAt] = useState(0);
+  const model = useWidgetModel(preferences.widgetVisible, language, () => setActionFailed(true), undefined, setUsageAt);
   const inHeader = !!model && !preferences.widgetExpanded && !paper;
-  const local = usePaperWidgetSnapshot(paper && preferences.widgetExpanded);
+  const local = usePaperWidgetSnapshot(preferences.widgetVisible || document.documentElement.dataset.demo === "true");
+  const refreshStats = <WidgetRefresh state={local.snapshot?.localRefresh} language={language} usageAt={usageAt}
+    visible={preferences.widgetVisible} failed={local.failed} compact={!paper && !preferences.widgetExpanded}/>;
   const resizeFailure = useCallback(() => setActionFailed(true), []);
   useWidgetContentSize(panel, preferences.widgetExpanded, empty, `${language}:${preferences.skinId}:${preferences.widgetSkin}:${preferences.theme}:${preferences.widgetAlwaysOnTop}:${preferences.widgetVisible}`, resizeFailure, effectiveSkin);
   const action = (value: Parameters<typeof pulseWidgetAction>[0]) => {
@@ -72,12 +76,13 @@ export function PulseWidget() {
       {paper ? <div className="paper-widget-expanded-scroll"><PaperWidgetSummary data={pace.data} snapshot={local.snapshot} failed={pace.error} localFailed={local.failed} language={language} onDetails={details}/><details className="paper-widget-pace-details" open={coach.resetNotice?.isUnread}><summary>{quotaCoachCopy(language,'title')}{coach.resetNotice?.isUnread?` · ${quotaCoachFeedback(language,'noticeCompact')}`:''}</summary>
       <PulsePaceCard variant="widget" showCompactNotice={false} data={pace.data} failed={pace.error} onRefresh={()=>void pace.refresh()} onDetails={details} onRecover={()=>{setActionFailed(false);void titlebarAction('account').catch(()=>setActionFailed(true));}} onMarkNoticeRead={pace.markNoticeRead} noticePending={pace.noticePending} noticeFailed={pace.noticeError}/></details></div> :
       <PulsePaceCard variant={preferences.widgetExpanded ? "widget" : "compact"}
-        showCompactNotice={false}
+        showCompactNotice={false} compactAction={refreshStats}
         data={pace.data} failed={pace.error}
         onRefresh={() => void pace.refresh()} onDetails={() => { setActionFailed(false); void titlebarAction("details").catch(() => setActionFailed(true)); }}
         onRecover={() => { setActionFailed(false); void titlebarAction("account").catch(() => setActionFailed(true)); }}
         onMarkNoticeRead={pace.markNoticeRead} noticePending={pace.noticePending} noticeFailed={pace.noticeError}/>}
     </div>}
+    {(preferences.widgetExpanded || paper) && refreshStats}
     {preferences.widgetExpanded ? <footer className="paper-widget-style"><label><span>{copy('widgetStyle')}</span><select aria-label={copy('widgetStyle')} value={preferences.widgetSkin??'follow'} onChange={event=>void updatePulsePreferences({widgetSkin:event.target.value as typeof preferences.widgetSkin})}>{(['follow','clear','meter','paper'] as const).map(value=><option key={value} value={value}>{copy(value==='follow'?'followStyle':value)}</option>)}</select></label>{paper?<button type="button" onClick={()=>action('showMain')}>{copy('open')}<ExternalLink size={13}/></button>:null}</footer>:null}
     {actionFailed ? <p className="pulse-error" role="alert">{paceCopy(language, "actionFailed")}</p> : null}
     {preferenceError ? <p className="pulse-error" role="alert">{copy('saveError')}: {preferenceError}</p> : null}

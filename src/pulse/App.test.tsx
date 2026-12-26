@@ -211,6 +211,61 @@ function mockLoadedDashboard() {
 }
 
 describe("App", () => {
+  it("shares local refresh with the widget, preserves the last success and does not force a quota request", async () => {
+    mockLoadedDashboard();
+    const loaded = invokeMock.getMockImplementation()!;
+    const first = Date.parse("2026-06-11T00:00:00.000Z");
+    let current = first;
+    let rejectScan = false;
+    let rejectToday = false;
+    invokeMock.mockImplementation(async (command: string, ...args: unknown[]) => {
+      if (command === "scan_usage") {
+        if (rejectScan) throw new Error("scan failed");
+        return { ...scan(1), scannedAt: new Date(current).toISOString() };
+      }
+      if (command === "fetch_overview") {
+        if (rejectToday && (args[0] as { range?: string }).range === "1d") throw new Error("daily read failed");
+        return overview(42);
+      }
+      return loaded(command, ...args);
+    });
+    localStorage.setItem("auto_refresh_interval_minutes", "10");
+    render(<App/>);
+    const latest = () => updateWidgetSnapshotMock.mock.calls.at(-1)?.[0].data.localRefresh;
+    await waitFor(() => expect(latest()?.success?.through).toBe(first));
+    expect(latest()).toMatchObject({ busy: false, failed: false, intervalMinutes: 10 });
+    const trigger = (name: string, payload: unknown = null) => eventListeners.get(name)?.[0]?.({ payload });
+    const local = "pulse-widget-refresh-local";
+    const commandCount = (name: string) => invokeMock.mock.calls.filter(([command]) => command === name).length;
+    const scans = commandCount("scan_usage"), quota = commandCount("fetch_codex_limits");
+    await act(async () => { trigger("background-refresh-started"); });
+    expect(latest().busy).toBe(true);
+    await act(async () => { trigger(local); });
+    expect(commandCount("scan_usage")).toBe(scans);
+    await act(async () => { trigger("background-refresh-failed", "unavailable"); });
+    expect(latest()).toMatchObject({ failed: true, success: { through: first } });
+    current += 60_000;
+    await act(async () => { trigger(local); trigger(local); });
+    await waitFor(() => expect(latest()?.success?.through).toBe(current));
+    expect(commandCount("scan_usage")).toBe(scans + 1);
+    expect(commandCount("fetch_codex_limits")).toBe(quota);
+    expect(latest()).toMatchObject({ busy: false, failed: false });
+    const confirmed = latest().success;
+    current += 60_000;
+    rejectToday = true;
+    await act(async () => { trigger(local); });
+    expect(latest()).toMatchObject({ failed: true, success: confirmed });
+    rejectToday = false;
+    rejectScan = true;
+    await act(async () => { trigger(local); });
+    expect(latest()).toMatchObject({ busy: false, failed: true, success: confirmed });
+    await act(async () => { trigger("background-refresh-completed", {
+      scan: { ...scan(0), scannedAt: new Date(current).toISOString() },
+      limits: null, limitsError: "account offline", limitsSkipped: false, refreshedAt: new Date().toISOString(),
+    }); });
+    expect(latest()).toMatchObject({ failed: false, success: { through: current } });
+  });
+
   it("opens official quota history when local usage overview is unavailable", async () => {
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
       if (command === "fetch_quota_history") return { schemaVersion: 1, identityRevision: 0, scopeAvailable: true, enabled: true, timezone: "UTC", storageStatus: "ready", readStatus: "ready", updatedAt: null, startDate: "2026-11-15", endDate: "2026-11-15", daily: [], summaries: [], unallocatedCount: 0 };

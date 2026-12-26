@@ -4,6 +4,15 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-26
+
+### Added / 新增
+
+- 悬浮窗收起或展开时均可刷新本机统计。显示上次成功刷新时间、待刷新提示和失败重试，区分本机用量和账号额度。
+- Refresh local usage from the collapsed or expanded widget. Check the last successful scan, see when an update is due and retry failed scans independently of account quota.
+
+[完整中英说明 / Full release notes](docs/releases/v0.16.0.md)
+
 ## [0.15.1] - 2026-12-23
 
 ### Fixed / 修复
@@ -517,7 +526,8 @@ User-facing changes are grouped by release, following [Keep a Changelog](https:/
 
 Earlier releases remain available in [GitHub Releases](https://github.com/zhulongqihan/codex-pulse/releases). / 更早版本保留在 GitHub Releases。
 
-[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/zhulongqihan/codex-pulse/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zhulongqihan/codex-pulse/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.14...v0.15.0
 [0.14.14]: https://github.com/zhulongqihan/codex-pulse/compare/v0.14.13...v0.14.14

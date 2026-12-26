@@ -127,10 +127,10 @@ function CoachWindowDetails({ coach, data, language, now, failed }: { coach: Quo
 }
 
 export type PulsePaceVariant = "popover" | "workspace" | "widget" | "compact";
-export function PulsePaceCard({ data, failed = false, onRefresh, onClose, onDetails, onRecover, modelReading, showCompactNotice = true, variant = "popover", onMarkNoticeRead, noticePending = false, noticeFailed = false }: {
+export function PulsePaceCard({ data, failed = false, onRefresh, onClose, onDetails, onRecover, modelReading, compactAction, showCompactNotice = true, variant = "popover", onMarkNoticeRead, noticePending = false, noticeFailed = false }: {
   data: PaceSnapshot | null; failed?: boolean; onRefresh: () => void; onClose?: () => void; onDetails: () => void;
   variant?: PulsePaceVariant; onMarkNoticeRead?: (id: string) => void | Promise<void>; noticePending?: boolean; noticeFailed?: boolean;
-  onRecover?: () => void; showCompactNotice?: boolean; modelReading?: ReactNode;
+  onRecover?: () => void; showCompactNotice?: boolean; modelReading?: ReactNode; compactAction?: ReactNode;
 }) {
   const { i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
@@ -162,8 +162,11 @@ export function PulsePaceCard({ data, failed = false, onRefresh, onClose, onDeta
   const ageLabel = age == null
     ? coach.remainingPercent == null ? paceCopy(language, "never") : null
     : quotaCoachFeedback(language, age ? "age" : "ageNow", { minutes: formatCoachNumber(age, language) });
-  const footerReading = !compact && status === "ready" && updatedAt
-    ? paceCopy(language, "updated", { time: readingTime(updatedAt, language) }) : ageLabel;
+  const showQuotaClock = variant === "widget" || (compact && !!compactAction);
+  const footerReading = showQuotaClock
+    ? paceCopy(language, "quotaShort") + " · " + readingTime(updatedAt, language)
+    : !compact && status === "ready" && updatedAt
+      ? paceCopy(language, "updated", { time: readingTime(updatedAt, language) }) : ageLabel;
   const reason = status !== "ready" ? quotaCoachReason(language, data?.reason) : null;
   const quietNotice = coach.noticeState.status === "none" || coach.noticeState.status === "unknown";
   const emptyWidget = variant === "widget" && coach.remainingPercent == null;
@@ -230,9 +233,9 @@ export function PulsePaceCard({ data, failed = false, onRefresh, onClose, onDeta
     </div>
     <footer className="pulse-pace-footer"><div>
       <PaceRefreshControl data={data} language={language} now={now} onRefresh={onRefresh} animate={!popover}>
-        {footerReading ? <time dateTime={age == null ? undefined : updatedAt ?? undefined} title={age == null ? undefined : new Date(updated).toLocaleString(language)}>{footerReading}</time> : null}
+        {footerReading ? <time dateTime={age == null ? undefined : updatedAt ?? undefined} title={age == null ? undefined : new Date(updated).toLocaleString(language)}>{footerReading}{showQuotaClock && ageLabel && <span className="sr-only"> {ageLabel}</span>}</time> : null}
       </PaceRefreshControl>
-    </div>{!compact ? <button type="button" className="pace-details" onClick={onDetails}>{paceCopy(language, "details")}<ArrowUpRight size={14}/></button> : null}</footer>
+    </div>{compact ? compactAction : <button type="button" className="pace-details" onClick={onDetails}>{paceCopy(language, "details")}<ArrowUpRight size={14}/></button>}</footer>
   </section>;
 }
 

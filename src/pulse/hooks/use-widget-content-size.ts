@@ -43,7 +43,9 @@ export function useWidgetContentSize(element: RefObject<HTMLElement | null>, exp
         const style = getComputedStyle(error);
         return total + error.getBoundingClientRect().height + parseFloat(style.marginTop || "0") + parseFloat(style.marginBottom || "0");
       }, 0);
-      const natural = top + bodyHeight + parseFloat(bodyStyle.paddingTop || "0") + parseFloat(bodyStyle.paddingBottom || "0") + footer.getBoundingClientRect().height + errorHeight + parseFloat(panelStyle.paddingBottom || "0") + 2;
+      const controlsHeight = [...panel.querySelectorAll<HTMLElement>(":scope > .widget-refresh,:scope > .paper-widget-style")]
+        .reduce((height, control) => height + control.getBoundingClientRect().height, 0);
+      const natural = top + controlsHeight + bodyHeight + parseFloat(bodyStyle.paddingTop || "0") + parseFloat(bodyStyle.paddingBottom || "0") + footer.getBoundingClientRect().height + errorHeight + parseFloat(panelStyle.paddingBottom || "0") + 2;
       const target = preferredWidgetHeight(expanded, empty, natural);
       // A native preference update can restore 480 without changing any child size.
       if (Math.abs(innerHeight - target) <= 1 || requested === target) return;
@@ -59,7 +61,7 @@ export function useWidgetContentSize(element: RefObject<HTMLElement | null>, exp
     };
     const schedule = () => { if (active && !frame && !rejected) frame = requestAnimationFrame(measure); };
     const observer = new ResizeObserver(schedule);
-    const observeParts = () => { for (const child of panel.querySelectorAll(".pulse-widget-header,.coach-body>*,.pulse-pace-footer,.paper-widget-compact,.paper-widget-style,:scope > .pulse-error")) observer.observe(child); };
+    const observeParts = () => { for (const child of panel.querySelectorAll(".pulse-widget-header,.coach-body>*,.pulse-pace-footer,.paper-widget-compact,.paper-widget-style,:scope > .widget-refresh,:scope > .pulse-error")) observer.observe(child); };
     observeParts();
     const mutation = new MutationObserver(() => { observeParts(); schedule(); });
     mutation.observe(panel, { childList: true });

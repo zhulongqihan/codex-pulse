@@ -5,8 +5,23 @@ import { monitorKey, preference } from "@/hooks/use-model-monitor";
 import { inspectTurn, type MonitorSnapshot } from "@/lib/model-monitor";
 import { pulseWidgetAction } from "@/lib/pulse-appearance";
 
+/** Reuse observations the visible monitor already reads. Never poll just for a reminder. */
+export function latestUsageAt(snapshot: MonitorSnapshot | null): number {
+  let latest = 0;
+  for (const thread of snapshot?.threads ?? []) {
+    for (const turn of thread.turns) {
+      for (const observation of turn.usage) {
+        const at = Date.parse(observation.at ?? "");
+        if (Number.isFinite(at) && at > latest) latest = at;
+      }
+    }
+  }
+  return latest;
+}
+
 export function useWidgetModel(visible: boolean, language: string, onFailure: () => void,
-  showMain: () => Promise<void> = () => pulseWidgetAction("showMain")) {
+  showMain: () => Promise<void> = () => pulseWidgetAction("showMain"),
+  onUsage?: (time: number) => void) {
   const [prefs, setPrefs] = useState(preference);
   const [snapshot, setSnapshot] = useState<MonitorSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
@@ -30,6 +45,9 @@ export function useWidgetModel(visible: boolean, language: string, onFailure: ()
     void read();
     return () => { stopped = true; window.clearTimeout(timer); };
   }, [active, prefs.pinned]);
+  useEffect(() => {
+    if (onUsage) onUsage(active && !failed ? latestUsageAt(snapshot) : 0);
+  }, [active, failed, onUsage, snapshot]);
   if (!active) return null;
   const thread = prefs.pinned ? snapshot?.threads.find(t => t.key === prefs.pinned) : snapshot?.threads[0];
   const turn = thread?.turns[0];

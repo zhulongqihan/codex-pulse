@@ -1178,6 +1178,7 @@ pub fn run() {
                 }
                 drop(interval);
 
+                let _ = app_handle.emit("background-refresh-started", ());
                 match refresh_usage_data_blocking(&database_path, &pricing_cache_path, false) {
                     Ok(refresh_response) => {
                         let _ = app_handle.emit("background-refresh-completed", refresh_response);

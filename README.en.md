@@ -31,7 +31,13 @@ A quiet quota-pacing companion for Codex on Windows: view remaining quota and re
 - **Exports and updates:** XLSX/Markdown contain range summary, daily, model and project statistics. Pulse updates verify the release signature, product, platform and package digest, preserving data and restoring the previous executable if startup fails.
 - **Help and feedback:** find usage guidance, experience discussions and bug reporting in settings. Preview a minimal summary of visible environment and selected options before copying it; account data, logs and conversations are not uploaded automatically.
 
-Paper tabs follow the two pages and switch to one sheet in narrow or short windows. Version 0.15.1 restores the missing model reading in the Codex title-bar pace popup. [Release notes](docs/releases/v0.15.1.md#english).
+Paper tabs follow the two pages and switch to one sheet in narrow or short windows. [0.16.0 release notes](docs/releases/v0.16.0.md#english)
+
+### Refresh local usage from the widget
+
+Enable the desktop widget in Settings. Select **Refresh stats** in Clear, Meter or Paper, even when the widget is collapsed. The status shows the age of the last successful check. **Not refreshed** means the first check has yet to finish. **New usage** appears when the visible model monitor observes a newer usage record. If the check fails, choose **Retry**. Expand the widget to see the last successful time.
+
+With model monitoring or its widget reading off, elapsed time and overdue reminders still work. Account quota has its own clock and refresh control. The local scan interval in Settings only applies to usage scans.
 
 ### Check the most recent model
 
